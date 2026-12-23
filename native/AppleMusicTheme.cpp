@@ -1513,7 +1513,7 @@ void VeilPlayer(const Node& node) {
     }
     const auto paint = [](InstanceHandle wall) {
         ComRef panel;
-        if (SUCCEEDED(GetInterface(wall, PanelInterface, &panel.value))) Slot<SetObject>(panel.value, 8)(panel.value, SharedObject(PlasterWall));
+        if (SUCCEEDED(GetInterface(wall, PanelInterface, &panel.value))) Slot<SetObject>(panel.value, 8)(panel.value, SharedObject(StageWall));
     };
     // Children can be reported before the page they belong to.
     const auto isPage = [](const Node& one) { return !wcscmp(one.type, L"AMP.UI.Views.FullScreenPlayerPage"); };
@@ -1843,7 +1843,7 @@ void CALLBACK Apply(HWND, UINT, UINT_PTR id, DWORD) {
     const auto passStart = std::chrono::steady_clock::now();
     const auto spent = [&] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - passStart).count(); };
     RestyleAppResources();
-    SharedObject(PlasterWall);      // the player's first instant needs it at once
+    DarkStage();      // the player's first instant needs its wall at once, dark or light
     UpdateLibraryPage();
     UpdateXmbShell();
     for (auto& node : nodes) {

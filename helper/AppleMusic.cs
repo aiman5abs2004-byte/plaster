@@ -16,7 +16,7 @@ static class AppleMusic
     const string Family = Versions.AppleMusicFamily;
     public static bool WantNow;
     static bool asked;              // someone opened it with the launcher and should hear of a problem
-    static int waiting, attempts;
+    static int waiting, dressed, attempts;
     static DateTime next, giveUp;
 
     static readonly string Off = Path.Combine(Helper.Root, @"native\off");
@@ -24,6 +24,7 @@ static class AppleMusic
     public static void TurnOff() { try { File.WriteAllText(Off, "While this file is here, Apple Music keeps its own look.\r\n"); } catch (Exception problem) { Helper.Tell("The theme could not be turned off: "+problem.Message); } }
 
     public static bool Busy { get { return waiting != 0; } }
+    public static bool Worn(int[] ids, int count) { if (!Helper.Alive(ids, count, dressed)) dressed = 0; return waiting != 0 || dressed != 0; }
     public static void Seen(int id, string path)
     {
         if (!On) return;
@@ -33,6 +34,7 @@ static class AppleMusic
             string text = "The theme does not know this version of Apple Music yet"+(version.Success ? " ("+version.Groups[1].Value+")" : "")+", so the app keeps its own look.";
             if (asked) Helper.Tell(text); else Helper.Log(text);
             asked = false;
+            Update.Soon();
             return;
         }
         waiting = id;
@@ -65,13 +67,14 @@ static class AppleMusic
             using (var music = Process.GetProcessById(waiting))
                 foreach (ProcessModule module in music.Modules)
                 {
-                    if (Regex.IsMatch(module.ModuleName, @"^AppleMusicTheme(\.[A-Za-z0-9]+)?\.dll$", RegexOptions.IgnoreCase)) { waiting = 0; return; }
+                    if (Regex.IsMatch(module.ModuleName, @"^AppleMusicTheme(\.[A-Za-z0-9]+)?\.dll$", RegexOptions.IgnoreCase)) { dressed = waiting; waiting = 0; return; }
                     if (module.ModuleName.Equals(Toolkit, StringComparison.OrdinalIgnoreCase)) toolkit = module.FileName;
                 }
             if (toolkit == null) return;
             BringFonts();
             Attach(waiting, toolkit);
             Helper.Log("theme is on Apple Music "+waiting);
+            dressed = waiting;
             waiting = 0;
             asked = false;
         }

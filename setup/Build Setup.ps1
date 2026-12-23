@@ -28,7 +28,7 @@ try {
             "/resource:$fonts,$name.g.resources", "/resource:$PSScriptRoot\Window.xaml,Window.xaml") +
             @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'look') -Filter *.jpg | ForEach-Object { "/resource:$($_.FullName),$($_.Name)" }) +
             @('WPF\PresentationCore.dll', 'WPF\PresentationFramework.dll', 'WPF\WindowsBase.dll', 'System.Xaml.dll', 'System.IO.Compression.dll' | ForEach-Object { "/reference:$(Join-Path $net $_)" }) +
-            @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter *.cs | ForEach-Object FullName) + (Join-Path $root 'helper\Versions.cs')
+            @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter *.cs | ForEach-Object FullName) + @('Versions.cs', 'Json.cs' | ForEach-Object { Join-Path $root "helper\$_" })
         if ($theme) { $arguments += "/resource:$theme,theme.zip" }
         & $compiler $arguments
         if ($LASTEXITCODE -ne 0) { throw "$name could not be built ($LASTEXITCODE)." }

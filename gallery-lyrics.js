@@ -8,7 +8,9 @@
 //
 // On top of that lies the edit: hard cuts at 24 pictures a second between the lit room
 // and black, where only the words are left, drawn by hand and in new paint every time.
-window.createGalleryLyrics = (gl, { program, LENS, HORIZON, EYE, stage, reducedMotion }) => {
+// In light mode the drawings are ink on white paper instead of chalk on black. Everything
+// below that says black then means the paper; the rhythm and the limits are the same.
+window.createGalleryLyrics = (gl, { program, LENS, HORIZON, EYE, PAPER, stage, reducedMotion }) => {
 const REST = ['Latin', 'Japanese', 'Korean', 'Chinese', 'Indic', 'Thai'].map(name => `"Rest ${name}"`);   // gallery.css
 // Typefaces for the words, numbered like the sheet of samples; FIRST is the one in use. Each:
 // family, how heavy, the room between words and between letters (in capital heights).
@@ -662,8 +664,10 @@ function buildEdit() {
         at = to;
       }
     };
-    // Fast words flicker enough by themselves: they get one cut less.
-    run(card.refrain ? REFRAIN : pace < 310 ? VERSE.slice(0, 3) : VERSE);
+    // Fast words flicker enough by themselves: they get one cut less, and more than eight in a second
+    // get no look back at the room at all.
+    if (card.rapid && pace < 125) black(start, end, true);
+    else run(card.refrain ? REFRAIN : pace < 310 ? VERSE.slice(0, 3) : VERSE);
     // Words that are held, or come after a pause, get a short cut of their own.
     card.words.forEach((word, k) => {
       const hit = Math.round((word.begin-LEAD-start)/PICTURE), long = word.end-word.begin > 430, rested = k && word.begin-card.words[k-1].end > 380;
@@ -696,9 +700,9 @@ function buildEdit() {
   edit = joined;
 }
 // What the edit shows at a moment of the song.
-let flashes = true;
+let flashes = true, resting = false;
 function cutAt(moment) {
-  if (!flashes || reducedMotion.matches || !clock.playing || !visible || ghosts.length) return ROOM;
+  if (!flashes || resting || reducedMotion.matches || !clock.playing || !visible || ghosts.length) return ROOM;
   let low = 0, high = edit.length-1, found = -1;
   while (low <= high) { const middle = low+high>>1; if (edit[middle].from <= moment) { found = middle; low = middle+1; } else high = middle-1; }
   const now = edit[found];
@@ -707,7 +711,7 @@ function cutAt(moment) {
   // Short looks back at the room between two cuts are harder and brighter all the time,
   // longer ones fade.
   const age = (moment-now.fade)/PICTURE;
-  return { black:false, punch:now.short || age < 0 ? 1 : age < 3 ? 1-age/3 : 0, picture:Math.floor((moment-now.to)/PICTURE), since:moment-now.to, index:found, quiet:now.fade+3*PICTURE };
+  return { black:false, punch:now.short || age < 0 ? 1 : age < 3 ? 1-age/3 : 0, picture:Math.floor((moment-now.to)/PICTURE), since:moment-now.to, index:found, from:now.from, quiet:now.fade+3*PICTURE };
 }
 const ROOM = { black:false, punch:0, picture:0, since:1e9, index:0, quiet:-Infinity };
 let cut = ROOM;
@@ -715,6 +719,9 @@ let cut = ROOM;
 // The plan above runs in the song's time. A song can start late and its clock can jump a little,
 // so the limit is kept once more on what is really shown: the light turns six times, three
 // flashes, in any second and never more. A picture that would be one too many waits or stays out.
+// On paper the order is the other way round, with the drawing brightest and the room darkest, and in
+// the dark room only the words and the record change much. The light then turns at the same moments or
+// at fewer of them, so one count holds for both modes.
 const guard = { level:1, way:0, turns:[], at:0, pace:10, last:ROOM };        // level: 0 black, 1 the room, 2 its hard look between cuts
 const levelOf = next => next.black ? 0 : next.punch === 1 ? 2 : 1;
 function waitFor(level, now) {
@@ -758,10 +765,14 @@ function keepLimit(moment, now) {
   guard.at = now;
   return guard.last = next;
 }
-// Whether the picture will be black a moment from now.
-function blackIn(ahead) {
-  const level = levelOf(cutAt(lastMoment+ahead));
-  return (level === guard.level || waitFor(level, guard.at+ahead) > 0 ? guard.level : level) === 0;
+// While the whole room turns dark or light the cuts rest. That is one more turn of the light, so it
+// waits until the last cuts are long enough ago. The first cut after it counts in any case.
+function holdCuts(on) { resting = on; }
+function turnRoom(now, length) {
+  if (guard.level !== 1 || guard.last.punch > 0 || (guard.turns.length >= 2*MOST && guard.turns.at(-2*MOST)+SECOND > now)) return false;
+  guard.turns.push(now+length/2);
+  guard.way = 0;
+  return true;
 }
 
 // The song position arrives about once a second, never early but sometimes a little
@@ -911,22 +922,22 @@ function nearest(grid, width, height) {
 }
 // Ways of drawing. fill, halo, contour lines inside, strokes along the outline |
 // only the lit side, dashes trailing off, hatching, second outline | splinters, broken line |
-// strength. The first four are faint and only begin a word. All the others are equally
+// strength in chalk, and in ink. The first four are faint and only begin a word. All the others are equally
 // bright: the strokes jump from picture to picture, but the light must not. Something
 // that lights up and goes dark more than three times a second can set off a seizure.
 const LOOKS = {
-  edge:   [[0, 0, 0, .95], [0, 0, 0, 0], [0, .62], 1],
-  line:   [[0, 0, 0, 1], [0, 0, 0, 0], [0, .12], 1],
-  dash:   [[0, 0, 0, .5], [0, 1, 0, 0], [1, .70], 1],
-  lit:    [[1, .16, 0, 0], [1, 0, 0, 0], [0, 0], 1],
-  sketch: [[.34, 0, .96, 1], [0, 0, 0, 0], [0, .20], .85],
-  paint:  [[1, 0, 0, .55], [0, 0, 0, 0], [0, .30], 1.005],
-  glow:   [[1, .85, 0, .35], [0, 0, 0, 0], [0, .35], .98],
-  bones:  [[.92, .30, 1, 1], [0, 0, 0, 0], [0, .18], .835],
-  echo:   [[.92, 0, .7, 1], [0, 0, 0, .8], [0, .22], .845],
-  neon:   [[1, .85, 0, .6], [0, 0, 0, 0], [0, .10], 1.12],
-  run:    [[1, 0, .45, .5], [0, 1, 0, 0], [.4, .30], .96],
-  cloth:  [[.95, 0, 0, .9], [0, 0, 1, 0], [.8, .16], .92],
+  edge:   [[0, 0, 0, .95], [0, 0, 0, 0], [0, .62], 1, 1],
+  line:   [[0, 0, 0, 1], [0, 0, 0, 0], [0, .12], 1, 1],
+  dash:   [[0, 0, 0, .5], [0, 1, 0, 0], [1, .70], 1, 1],
+  lit:    [[1, .16, 0, 0], [1, 0, 0, 0], [0, 0], 1, 1],
+  sketch: [[.34, 0, .96, 1], [0, 0, 0, 0], [0, .20], .85, 1],
+  paint:  [[1, 0, 0, .55], [0, 0, 0, 0], [0, .30], 1.005, .98],
+  glow:   [[1, .85, 0, .35], [0, 0, 0, 0], [0, .35], .98, .98],
+  bones:  [[.92, .30, 1, 1], [0, 0, 0, 0], [0, .18], .835, .95],
+  echo:   [[.92, 0, .7, 1], [0, 0, 0, .8], [0, .22], .845, .955],
+  neon:   [[1, .85, 0, .6], [0, 0, 0, 0], [0, .10], 1.12, 1],
+  run:    [[1, 0, .45, .5], [0, 1, 0, 0], [.4, .30], .96, .96],
+  cloth:  [[.95, 0, 0, .9], [0, 0, 1, 0], [.8, .16], .92, .955],
 };
 // Every word is drawn in its own order: [way of drawing, pictures it is held].
 const REELS = [
@@ -939,7 +950,7 @@ const REELS = [
   [['lit', 2], ['lit', 1], ['neon', 1], ['sketch', 2], ['glow', 1], ['run', 2], ['bones', 2], ['neon', 1]],
   [['edge', 1], ['echo', 2], ['paint', 1], ['echo', 2], ['glow', 1], ['sketch', 2], ['neon', 2], ['echo', 2]],
 ];
-const SUNG = ['glow', 'bones', 'neon', 'echo'], EARLIER = 'line', PLAN = ['edge', 'line', 'line', 'edge'];
+const SUNG = ['glow', 'bones', 'neon', 'echo'], EARLIER = 'line', PLAN = ['edge', 'line', 'line'];
 const PAINTED = 6, BARE = 3;    // pictures of paint in the lit room; before that many the plaster is not there yet
 // `loud`: the word was being sung, or still being drawn, when this black run began. It then
 // stays bright to the end of the run and goes faint only behind a cut.
@@ -947,7 +958,7 @@ function drawingOf(item, picture, black, loud, quiet) {
   let at = 0;
   // In the quiet room a word is only sketched out, thin as a pencil line, before the plaster
   // stands there.
-  if (quiet) { const k = Math.floor(picture/2); return picture < PAINTED ? { name:PLAN[(k+item.order)%PLAN.length], step:k, from:k*2, calm:false } : null; }
+  if (quiet) { const k = Math.floor(picture/2); return picture < PAINTED ? { name:PLAN[k], step:k, from:k*2, calm:false } : null; }
   if (black && !loud) { const k = Math.floor(picture/3); return { name:EARLIER, step:k, from:k*3, calm:true }; }
   for (let k = 0; k < item.reel.length; k++) {
     const [name, hold] = item.reel[k];
@@ -963,7 +974,9 @@ function drawingOf(item, picture, black, loud, quiet) {
 const light = hex => [1, 3, 5].map(i => (parseInt(hex.slice(i, i+2), 16)/255)**2.2);
 const CHALK = ['#e9e7e1', '#dfe2e4', '#e4e5e4', '#dadee0', '#e8e6e0', '#dee1e3'].map(light);
 const WHITE = light('#fbf9f4'), COAL = light('#121314'), ASH = light('#a3a5a6');
-const paintAt = step => CHALK[(step%CHALK.length+CHALK.length)%CHALK.length];
+// On paper it is ink that jumps a little, with a darker pen, and a pencil for what has been sung.
+const INK = ['#262523', '#22252a', '#262627', '#1f2327', '#292623', '#23272a'].map(light), PEN = light('#0b0b0c'), PENCIL = light('#6f6d69'), BLANK = light('#93918d');
+const paintAt = (step, paints=CHALK) => paints[(step%paints.length+paints.length)%paints.length];
 
 // ---- Drawing --------------------------------------------------------------------
 const NOISE = `
@@ -987,7 +1000,7 @@ void main() {
 }`, NOISE+`
 in vec3 vWorld, vNormal; in vec2 vShape; in float vDeep; flat in float vFace;
 uniform vec4 uClip, uGrid; uniform vec3 uLight; // light: how lit, how solid, bright rim
-uniform float uAlpha, uFlip, uPlain, uMode; out vec4 color;
+uniform float uAlpha, uFlip, uPlain, uMode; uniform vec3 uCast; out vec4 color;   // cast: the colour of the plaster
 void main() {
   if (vShape.x<uClip.x || vShape.x>uClip.y || vShape.y<uClip.z || vShape.y>uClip.w) discard;
   if (uFlip>.5 && vWorld.y<0.) discard;
@@ -1008,13 +1021,16 @@ void main() {
   shade*=1.+(soft(vWorld.xy*2.1+vWorld.z)-.5)*.024;
   vec3 result=mix(vec3(.93,.945,.965),vec3(1.,.995,.985),smoothstep(.25,.80,shade))*shade*uLight.x*uLight.y+vec3(1.4)*uLight.z*(vFace>.5&&vFace<1.5?1.:0.);
   if (!outside) result=vec3(.16)*uLight.x;
-  color=vec4(result,uAlpha);
+  color=vec4(result*uCast,uAlpha);
 }`);
 const brush = program(`
 uniform mat4 uView, uPlace; uniform vec4 uQuad; out vec2 vP;
 void main() { vP=uQuad.xy+vec2(gl_VertexID&1,gl_VertexID>>1)*uQuad.zw; gl_Position=uView*uPlace*vec4(vP,.03,1.); }`, NOISE+`
 in vec2 vP; uniform sampler2D uField; uniform vec4 uQuad, uPaint, uMore; uniform vec2 uRest; uniform vec3 uInk, uLine;
-uniform float uSeed, uItem, uWipe, uStrength, uShift, uClear; out vec4 color;
+uniform float uSeed, uItem, uWipe, uStrength, uShift, uClear, uPaper; out vec4 color;
+const vec3 PAPER=vec3(${PAPER.map(c => c.toFixed(3))});
+// Ink takes from the paper what chalk of the same strength adds to the black, as the eye sees it.
+vec4 onPaper(vec3 ink, float a) { return vec4(pow(mix(pow(PAPER,vec3(.4545)),pow(ink,vec3(.4545)),clamp(a,0.,1.)),vec3(2.2)),1.); }
 float field(vec2 p) { return texture(uField,vec2((p.x-uQuad.x)/uQuad.z,1.-(p.y-uQuad.y)/uQuad.w)).r; }
 vec2 shake(vec2 p, float seed, float size) { return ((pair(p*5.+seed)-.5)+(pair(p*16.+seed)-.5)*.34)*size; }
 void main() {
@@ -1023,14 +1039,15 @@ void main() {
   // Wiped away from the top, limb by limb.
   float keep=uWipe<=0.?1.:step(uWipe,1.12-vP.y*.86+(soft(vec2(q.x*2.1,q.y*4.)+uItem)-.5)*.62-hash(vec2(floor(q.x*1.4),5.))*.18);
   // The drawing of the room leaves this space for the letter.
-  if (uClear>0.) { color=vec4(0.,0.,0.,(1.-smoothstep(.03,.19,field(vP)+(soft(q*5.+uItem)-.5)*.07))*keep*uClear); return; }
+  if (uClear>0.) { float a=(1.-smoothstep(.03,.19,field(vP)+(soft(q*5.+uItem)-.5)*.07))*keep*uClear; color=vec4(PAPER*uPaper*a,a); return; }
   // Most of the paper around a letter carries nothing but its glow.
   float around=field(vP);
   if (around>.14 && uMore.y<=0. && (uRest.x<=0.||around>.28)) {
     if (uPaint.y<=0.) discard;
     float d=field(vP+shake(q,uSeed,.040));
     float glow=exp(-max(d,0.)*8.5)*smoothstep(0.,.46,room)*uPaint.y*(.45+.35*soft(q*3.+uSeed))*(1.-min(uWipe,1.))*(uWipe<=0.?1.:smoothstep(-.30,.12,1.12-vP.y*.86-uWipe));
-    color=vec4(uInk*glow*.62,0.)*quiet*uStrength; return;
+    // On paper that is the dust of the charcoal.
+    color=uPaper>.5?onPaper(uInk,glow*quiet*DUST):vec4(uInk*glow*.62,0.)*quiet*uStrength; return;
   }
   vec2 p=vP+shake(q,uSeed,.040); float d=field(p);
   vec2 slope=vec2(field(p+vec2(.03,0.))-field(p-vec2(.03,0.)),field(p+vec2(0.,.03))-field(p-vec2(0.,.03))); slope/=max(length(slope),1e-4);
@@ -1039,8 +1056,8 @@ void main() {
   float dry=soft(vec2(dot(q,along)*2.4,dot(q,vec2(-along.y,along.x))*30.)+uSeed*3.1);
   float inside=1.-smoothstep(-px,px,d-.010+(dry-.5)*.034);
   float lit=mix(1.,smoothstep(.05,.45,dot(slope,vec2(-.55,.83))+(soft(q*4.+uSeed)-.5)*.9)*smoothstep(-.17,-.07,d+(dry-.5)*.10),uMore.x);
-  vec3 ink=uInk*(.74+.46*dry);
-  float fill=inside*uPaint.x*lit*(.90+.10*step(.2,dry));
+  vec3 ink=uPaper>.5?uInk*(1.4-.6*dry):uInk*(.74+.46*dry);
+  float fill=inside*uPaint.x*lit*(uPaper>.5?mix(.62,1.,smoothstep(.10,.34,dry)):.90+.10*step(.2,dry));
   vec3 c=ink*fill; float a=fill;
   // Hatching follows the letter like folds in cloth.
   if (uMore.z>0.&&inside>0.) {
@@ -1071,9 +1088,10 @@ void main() {
   if (uRest.x>0.) { vec2 g=q/.15, id=floor(g), f=fract(g)-.5; float r=hash(id+uSeed); vec2 dir=vec2(cos(r*40.),sin(r*40.)); f-=(vec2(hash(id+3.1),hash(id+8.7))-.5)*.5; float bit=(1.-smoothstep(.07,.10,length(vec2(dot(f,dir)*.45,dot(f,vec2(-dir.y,dir.x))*1.6))))*step(.72,r)*step(.03,d)*step(d,.24)*uRest.x; c=mix(c,mix(uInk,uLine,step(.88,r)),bit); a=max(a,bit); }
   c*=keep; a*=keep;
   float halo=exp(-max(d,0.)*8.5)*smoothstep(0.,.46,room)*uPaint.y*(1.-inside)*(.45+.35*soft(q*3.+uSeed))*(1.-min(uWipe,1.))*(uWipe<=0.?1.:smoothstep(-.30,.12,1.12-vP.y*.86-uWipe));
+  if (uPaper>.5) { color=onPaper(mix(uInk,c/max(a,1e-3),step(1e-3,a)),max(a*uStrength,halo*DUST)*quiet); return; }
   c+=uInk*halo*.62*(1.-a);
   color=vec4(c,a)*quiet*uStrength;
-}`);
+}`.replaceAll('DUST', '.13'));
 // One item at one moment: calls `each` for every solid that has to be drawn. For drawings
 // (`whole`) a letter always stays in one piece.
 function forItem(item, card, moment, leaving, eye, each, whole=false, rested=false) {
@@ -1169,6 +1187,15 @@ function leaveNow(now=performance.now()) {
 }
 
 let shown = [], lastMoment = 0;
+// How far the room is dark, whether the drawings are on paper, and what that does to white plaster:
+// in the dark room the words are cast in its own plaster, only a little paler, so that they can be read.
+let night = 0, paper = false, cast = [1, 1, 1];
+const PALE = [.367, .360, .348];
+function setMode(dark, white) {
+  if (dark !== night) cast = PALE.map(c => 1+(c-1)*dark);
+  night = dark;
+  paper = white;
+}
 function update(now) {
   const moment = songTime(now);
   if (Math.abs(moment-lastMoment) > 700 && lastMoment > 0 && cards.length && !ghosts.length) {
@@ -1221,6 +1248,7 @@ function draw(view, camera, mode=0) {
   gl.uniform1f(shader.at('uFlip'), view.mirrored ? 1 : 0);
   gl.uniform1f(shader.at('uMode'), mode);
   gl.uniformMatrix4fv(shader.at('uView'), false, view.matrix);
+  gl.uniform3fv(shader.at('uCast'), cast);
   gl.disable(gl.CULL_FACE);
   gl.frontFace(gl.CCW);
   gl.enable(gl.BLEND);
@@ -1230,7 +1258,9 @@ function draw(view, camera, mode=0) {
     if (!card.items) continue;
     for (const item of card.items) {
       if (contact && item.y > 1.2) continue;
-      const early = moving && leaving === null && cameEarly(Math.max(item.word.begin-LEAD, card.inAt)), bare = !moving || leaving !== null ? 0 : early ? PAINTED : BARE;
+      // While a word of ink still moves there is no plaster under it.
+      const early = moving && leaving === null && cameEarly(Math.max(item.word.begin-LEAD, card.inAt)), inked = paper && cut.punch > 0;
+      const bare = !moving || leaving !== null ? 0 : early ? inked ? Math.max(PAINTED, item.word.length/PICTURE) : PAINTED : BARE;
       if (bare && pictureOf(item, card, moment) < bare) continue;
       forItem(item, card, moment, leaving, eye, solid => {
         const { shape:body, box, pose:p } = solid;
@@ -1254,13 +1284,16 @@ function draw(view, camera, mode=0) {
   gl.disable(gl.BLEND);
   gl.bindVertexArray(null);
 }
-// The drawings: alone on black, or over the plaster while a word arrives.
+// The drawings: alone on black or paper, or over the plaster while a word arrives.
 const noArray = gl.createVertexArray();
 function paint(view, camera, clear=false) {
   if (!shown.length || reducedMotion.matches || !clock.playing || ghosts.length) return;
   const eye = [camera.x, EYE+camera.y, 0];
   // In the quiet room the chalk is hardly brighter than the plaster that follows it.
   const tone = cut.black ? .92 : .86+.29*cut.punch;
+  // On paper they are ink, and stay ink in the hard looks back at the room: black in one picture and
+  // white in the next they would flicker. When the look fades they dissolve into their plaster.
+  const inked = paper && (cut.black || cut.punch > 0), sheet = inked && cut.black;
   brush.use();
   gl.uniformMatrix4fv(brush.at('uView'), false, view.matrix);
   gl.uniform1i(brush.at('uField'), 0);
@@ -1268,8 +1301,11 @@ function paint(view, camera, clear=false) {
   gl.disable(gl.CULL_FACE);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-  if (cut.black && !clear) gl.blendEquation(gl.MAX);
+  if (cut.black && !clear) gl.blendEquation(sheet ? gl.MIN : gl.MAX);
+  // Over the room the ink leaves its mark in the picture's alpha: the hard look does not bleach it.
+  if (inked && !sheet) gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE);
   gl.uniform1f(brush.at('uClear'), clear ? .96 : 0);
+  gl.uniform1f(brush.at('uPaper'), sheet ? 1 : 0);
   gl.bindVertexArray(noArray);
   gl.activeTexture(gl.TEXTURE0);
   for (const { card, moment, leaving } of shown) {
@@ -1280,23 +1316,26 @@ function paint(view, camera, clear=false) {
     card.items.forEach((item, order) => {
       const begin = Math.max(item.word.begin-LEAD, card.inAt), picture = pictureOf(item, card, moment);
       if (picture < 0) return;
-      const loud = cut.black && cut.from < Math.max(Math.max(item.word.end, item.word.begin+300)+60, begin+item.reel.reduce((sum, [, hold]) => sum+hold, 0)*PICTURE);
+      const loud = (cut.black || inked) && cut.from < Math.max(Math.max(item.word.end, item.word.begin+300)+60, begin+item.reel.reduce((sum, [, hold]) => sum+hold, 0)*PICTURE);
       // While a word is wiped away its drawing stays the one it had.
-      const early = cameEarly(begin), drawing = drawingOf(item, going < 0 ? picture : pictureOf(item, card, card.outAt), cut.black, loud, !cut.black && !early);
-      if (!drawing) return;
-      const looks = LOOKS[drawing.name], seed = (card.index*31+order*17+drawing.step*7+(going+1)*5)%97, ink = paintAt(drawing.step+order*3);
-      const pen = drawing.name === 'neon' ? cut.black ? COAL : ASH : drawing.step%3 === 1 ? paintAt(drawing.step+order*3+7).map((c, i) => (c+WHITE[i])/2) : WHITE;
+      const early = cameEarly(begin), drawing = drawingOf(item, going < 0 ? picture : pictureOf(item, card, card.outAt), cut.black || inked, loud, !cut.black && !early);
+      if (!drawing || (inked && !sheet && drawing.calm)) return;
+      // The first thin lines of a word lie on the drawing of the room. White paper around them would be a flash.
+      if (clear && paper && !drawing.calm && LOOKS[drawing.name][0][0] < .3) return;
+      const looks = LOOKS[drawing.name], seed = (card.index*31+order*17+drawing.step*7+(going+1)*5)%97, ink = paintAt(drawing.step+order*3, inked ? INK : CHALK);
+      const pen = inked ? drawing.calm ? PENCIL : drawing.name === 'neon' ? BLANK : PEN :
+        drawing.name === 'neon' ? cut.black ? COAL : ASH : drawing.step%3 === 1 ? paintAt(drawing.step+order*3+7).map((c, i) => (c+WHITE[i])/2) : WHITE;
       // The glow belongs to the black. In the lit room it would fill the gaps between the letters with light.
       const [fill, glow, line, stroke] = looks[0];
       gl.uniform4f(brush.at('uPaint'), fill, cut.black ? glow : glow*.12, line, stroke);
       gl.uniform4f(brush.at('uMore'), ...looks[1]);
       gl.uniform2f(brush.at('uRest'), ...looks[2]);
-      gl.uniform3fv(brush.at('uInk'), ink.map(c => c*tone));
-      gl.uniform3fv(brush.at('uLine'), drawing.calm ? ink.map(c => c*.62+.05) : cut.black ? pen : pen.map(c => c*tone/1.15));
+      gl.uniform3fv(brush.at('uInk'), inked ? ink : ink.map((c, i) => c*tone*(cut.black ? 1 : cast[i])));
+      gl.uniform3fv(brush.at('uLine'), inked ? pen : drawing.calm ? ink.map(c => c*.62+.05) : cut.black ? pen : pen.map((c, i) => c*tone/1.15*cast[i]));
       gl.uniform1f(brush.at('uSeed'), seed);
       gl.uniform1f(brush.at('uItem'), (card.index*31+order*17)%97);
       gl.uniform1f(brush.at('uWipe'), going < 0 ? 0 : (going+1)/pictures*1.15);
-      gl.uniform1f(brush.at('uStrength'), looks[3]*(drawing.calm ? .72 : 1));
+      gl.uniform1f(brush.at('uStrength'), (inked ? looks[4] : looks[3])*(drawing.calm ? .72 : 1)*(inked && !sheet ? cut.punch : 1));
       // A drawing shows the word where it was when the drawing was made.
       forItem(item, card, begin+(Math.max(drawing.from, 0)+1.2)*PICTURE, null, eye, solid => {
         if (solid.letter < 0) return;
@@ -1305,8 +1344,16 @@ function paint(view, camera, clear=false) {
         gl.uniformMatrix4fv(brush.at('uPlace'), false, placeMatrix);
         gl.uniform4f(brush.at('uQuad'), ...quad);
         gl.uniform1f(brush.at('uShift'), solid.offset);
+        // A crystal has its mark there too, and letters in front of it cover that first.
+        if (inked && !sheet) {
+          gl.colorMask(false, false, false, true);
+          gl.blendFuncSeparate(gl.ZERO, gl.ONE, gl.ONE_MINUS_DST_ALPHA, gl.ONE);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+          gl.colorMask(true, true, true, true);
+          gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE);
+        }
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      }, true, early);
+      }, true, early && !inked);
     });
   }
   gl.blendEquation(gl.FUNC_ADD);
@@ -1319,9 +1366,8 @@ setFace();
 const ready = Promise.allSettled([document.fonts.load(fontOf(100), 'PLASTER'), ...REST.map(name => document.fonts.load('100px '+name, 'A')),
   ...['"Studio Slab"', '"Studio Block"'].map(name => document.fonts.load('100px '+name, 'A'))]).then(() => setFace(face.name || undefined));
 return {
-  update, draw, paint, setFace, faces:FACES, setSheet, setClock, ready, motions:motionNames, PICTURE,
+  update, draw, paint, setMode, holdCuts, turnRoom, setFace, faces:FACES, setSheet, setClock, ready, motions:motionNames, PICTURE,
   cut:() => cut,
-  blackIn,
   songTime:(now=performance.now()) => songTime(now),
   setPlaying(playing, now=performance.now()) { if (clock.offset !== null && playing !== clock.playing) setPlaying(playing, now); },
   resize() { walls = null; },

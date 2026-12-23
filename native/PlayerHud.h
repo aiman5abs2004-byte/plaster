@@ -1,6 +1,6 @@
 // ---- Controls of the Full-Screen Player ----------------------------------------
-// Apple's title, timeline and buttons stand straight on the pale floor of the room, in
-// dark ink. In focus mode they fade away and the record comes closer.
+// Apple's title, timeline and buttons stand straight on the floor of the room, in dark ink or,
+// in the dark room, in pale ink. In focus mode they fade away and the record comes closer.
 struct HudElement {
     InstanceHandle id = 0;
     double opacity = 1.;
@@ -9,7 +9,8 @@ struct HudElement {
 };
 
 struct FullscreenHud {
-    InstanceHandle root = 0, artwork = 0, toggle = 0, brush = 0;
+    InstanceHandle root = 0, artwork = 0, toggle = 0, brush = 0, mode = 0;
+    int modeShown = -1;
     InstanceHandle finishPanels[3]{};
     InstanceHandle finishButtons[23]{};
     unsigned finishChoices[5]{};
@@ -45,32 +46,57 @@ constexpr FinishChoice FinishChoices[] = {
 static_assert(ARRAYSIZE(FinishChoices) == sizeof(FullscreenHud::finishButtons) / sizeof(InstanceHandle));
 void SetFinishMenuOpen(bool open);
 
-// The ink of the player: dark on the plaster, pale while the picture runs black. These few
-// brushes are shared, so everything written in them turns at once.
+// The ink of the player: dark in the light room, pale in the dark one. These few brushes are
+// shared, so everything written in them turns together. The panel with the stones is plaster in
+// the light room and concrete in the dark one.
 constexpr wchar_t StageInk[] = SOLID(L"#ff151617");
 constexpr wchar_t StageDust[] = SOLID(L"#ff5c5b59");
 constexpr wchar_t StageTrack[] = SOLID(L"#42151617");
 constexpr wchar_t StageSign[] = SOLID(L"#fff2f1ee");       // what stands on a solid block of ink
-void InkStage(bool pale) {
-    const GUID solidBrush = {0xb3865c31,0x37c8,0x55c1,{0x8a,0x72,0xd4,0x1c,0x67,0x64,0x2e,0x2a}};
-    using PutColor = HRESULT (STDMETHODCALLTYPE*)(IUnknown*, Color);
+constexpr wchar_t StagePanel[] = SOLID(L"#fff7f6f4");
+constexpr wchar_t StagePanelEdge[] = SOLID(L"#Ff151617");
+struct InkTurn { double pale = 0.; bool wanted = false; ULONGLONG at = 0; UINT_PTR timer = 0; };
+thread_local InkTurn inkTurn;
+void MixStageInk() {
     constexpr struct { const wchar_t* ink; Color dark, pale; } inks[] = {
-        {StageInk, {255,21,22,23}, {255,242,241,238}}, {StageDust, {255,92,91,89}, {255,169,168,164}},
-        {StageTrack, {66,21,22,23}, {84,242,241,238}}, {StageSign, {255,242,241,238}, {255,21,22,23}}};
-    for (const auto& one : inks) {
-        ComRef brush;
-        auto* shared = SharedObject(one.ink);
-        if (shared && SUCCEEDED(shared->QueryInterface(solidBrush, reinterpret_cast<void**>(&brush.value))))
-            Slot<PutColor>(brush.value, 7)(brush.value, pale ? one.pale : one.dark);
+        {StageInk, {255,21,22,23}, {255,242,241,238}}, {StageDust, {255,92,91,89}, {255,189,188,184}},
+        {StageTrack, {66,21,22,23}, {84,242,241,238}}, {StageSign, {255,242,241,238}, {255,21,22,23}},
+        {StagePanel, {255,247,246,244}, {255,43,43,44}}, {StagePanelEdge, {255,21,22,23}, {255,90,90,92}}};
+    const auto mix = [](unsigned char from, unsigned char to) {
+        return static_cast<unsigned char>(from + (to - from) * inkTurn.pale + .5);
+    };
+    for (const auto& one : inks) TintShared(one.ink, {mix(one.dark.alpha, one.pale.alpha), mix(one.dark.red, one.pale.red),
+        mix(one.dark.green, one.pale.green), mix(one.dark.blue, one.pale.blue)});
+}
+void CALLBACK TurnStageInk(HWND, UINT, UINT_PTR id, DWORD) {
+    const auto now = GetTickCount64();
+    const double step = (now - inkTurn.at) / 260.;
+    inkTurn.at = now;
+    inkTurn.pale = inkTurn.wanted ? (std::min)(1., inkTurn.pale + step) : (std::max)(0., inkTurn.pale - step);
+    MixStageInk();
+    if (inkTurn.pale != (inkTurn.wanted ? 1. : 0.)) return;
+    KillTimer(nullptr, id);
+    inkTurn.timer = 0;
+}
+void InkStage(bool pale, bool slowly) {
+    inkTurn.wanted = pale;
+    if (slowly && stage.shown && ThemeMotionEnabled()) {
+        inkTurn.at = GetTickCount64();
+        if (!inkTurn.timer) inkTurn.timer = SetTimer(nullptr, 0, 10, TurnStageInk);
+        if (inkTurn.timer) return;
     }
+    if (inkTurn.timer) KillTimer(nullptr, inkTurn.timer);
+    inkTurn.timer = 0;
+    inkTurn.pale = pale ? 1. : 0.;
+    MixStageInk();
 }
 
-// A chosen block is solid ash with pale type, all others are bare.
+// A chosen block is solid ink with the type left open, all others are bare.
 void PaintChoice(InstanceHandle button, bool chosen) {
     const auto* node = Find(button);
     if (!node) return;
-    SetThemeResource(*node, L"Background", chosen ? AshInk : ClearSurface);
-    SetThemeResource(*node, L"Foreground", chosen ? PaleInk : AshInk);
+    SetThemeResource(*node, L"Background", chosen ? StageInk : ClearSurface);
+    SetThemeResource(*node, L"Foreground", chosen ? StageSign : StageInk);
 }
 
 void RefreshFinishChoices() {
@@ -119,6 +145,28 @@ void ToggleArtworkBrush(InstanceHandle root, unsigned) {
     if (hud.root == root && !hud.focus) SetFinishMenuOpen(!hud.finishOpen);
 }
 
+void ToggleStageMode(InstanceHandle root, unsigned) {
+    if (hud.root == root) PostToStage(L"stage-mode:other");
+}
+
+// The button shows where it leads: a moon in the light room, a sun in the dark one.
+void ShowModeSign() {
+    const Node* button = Find(hud.mode);
+    const bool dark = DarkStage();
+    if (!button || hud.modeShown == static_cast<int>(dark)) return;
+    unsigned found = 0;
+    for (const auto& part : nodes) {
+        if (!part.id || wcsncmp(part.name, L"StudioSign", 10)) continue;
+        const bool sun = !wcscmp(part.name, L"StudioSignSun");
+        if (!sun && wcscmp(part.name, L"StudioSignMoon")) continue;
+        SetOpacityOf(part.id, sun == dark ? 1. : 0.);
+        ++found;
+    }
+    if (found < 2) return;             // its parts have not arrived yet
+    hud.modeShown = dark;
+    Log(L"player-mode-sign", button, SetLiteral(*button, L"AutomationProperties.Name", L"String", dark ? L"Switch to light mode" : L"Switch to dark mode"));
+}
+
 void PlaceHudElement(InstanceHandle id, double x, double y, double width, double height) {
     ComRef frame;
     if (FAILED(GetInterface(id, FrameworkElement, &frame.value))) return;
@@ -128,7 +176,7 @@ void PlaceHudElement(InstanceHandle id, double x, double y, double width, double
     Slot<PutMargin>(frame.value, 32)(frame.value, {x, y, 0, 0});
 }
 
-// A plaster slab with the format in heavy type and, below it, the stones of that format.
+// A slab with the format in heavy type and, below it, the stones of that format.
 constexpr double FinishWidth = 332.;
 void BuildFinishPanel(unsigned format) {
     if (hud.finishPanels[format]) return;
@@ -136,18 +184,21 @@ void BuildFinishPanel(unsigned format) {
     HRESULT hr = Load(LR"(<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Name="StudioFinishes"
         Grid.RowSpan="16" Grid.ColumnSpan="16" HorizontalAlignment="Left" VerticalAlignment="Top"
-        Background="#FFF7F6F4" BorderBrush="#FF151617" BorderThickness="1" Opacity="0" Visibility="Collapsed"/>)", &panel);
+        BorderThickness="1" Opacity="0" Visibility="Collapsed"/>)", &panel);
+    if (SUCCEEDED(hr)) hr = PutBrush(panel, L"Background", SharedObject(StagePanel));
+    if (SUCCEEDED(hr)) hr = PutBrush(panel, L"BorderBrush", SharedObject(StagePanelEdge));
     if (SUCCEEDED(hr)) hr = AppendToPanel(hud.root, panel);
-    if (FAILED(hr)) return;
+    if (FAILED(hr)) { Log(L"player-panel", Find(hud.root), hr); return; }
     hud.finishPanels[format] = panel;
     const auto add = [&](const std::wstring& content, const wchar_t* name, const wchar_t* look,
         void (*action)(InstanceHandle, unsigned), unsigned index, double x, double y, double width, double height) {
         const std::wstring markup = LR"(<Button xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" HorizontalAlignment="Left" VerticalAlignment="Top"
-            Padding="0" CornerRadius="0" BorderThickness="0" Background="Transparent" Foreground="#FF151617" )" + std::wstring(look) +
+            Padding="0" CornerRadius="0" BorderThickness="0" Background="Transparent" )" + std::wstring(look) +
             L" AutomationProperties.Name=\"" + name + L"\">" + SlabButtonTemplate + content + L"</Button>";
         InstanceHandle item = 0;
         HRESULT made = Load(markup.c_str(), &item);
+        if (SUCCEEDED(made)) made = PutBrush(item, L"Foreground", SharedObject(StageInk));
         if (SUCCEEDED(made)) made = ConnectStudioClick(item, action, hud.root, index);
         if (SUCCEEDED(made)) made = AppendToPanel(panel, item);
         if (SUCCEEDED(made)) PlaceHudElement(item, x, y, width, height);
@@ -160,19 +211,19 @@ void BuildFinishPanel(unsigned format) {
     const wchar_t* formats[] = {L"CD", L"VINYL", L"TAPE"};
     for (unsigned i = 0; i < 3; ++i)
         hud.formatButtons[format][i] = add(word(formats[i], BlockFont, L"18"), formats[i], L"", PickHudFormat, i, 16. + i * 86., 16., 84., 44.);
-    add(LR"(<Path Width="15" Height="15" Stretch="Uniform" Stroke="#FF151617" StrokeThickness="2" Data="M 14,8 A 6,6 0 1 1 11.6,3.2 M 12,0 L 12,4 8,4"/>)",
-        L"Reset artwork angle", L"ToolTipService.ToolTip=\"Reset artwork angle\"", PickHudFormat, 3, 274., 16., 42., 44.);
+    add(LR"(<Path Width="15" Height="15" Stretch="Uniform" Stroke="{Binding Foreground, ElementName=StudioReset}" StrokeThickness="2" Data="M 14,8 A 6,6 0 1 1 11.6,3.2 M 12,0 L 12,4 8,4"/>)",
+        L"Reset artwork angle", L"x:Name=\"StudioReset\" ToolTipService.ToolTip=\"Reset artwork angle\"", PickHudFormat, 3, 274., 16., 42., 44.);
 
     const wchar_t* headings[] = {L"Case", L"Turntable", L"Record", L"Cassette", L"Tape"};
     const unsigned first = format == 0 ? 0 : format == 1 ? 1 : 3, last = format == 0 ? 0 : format == 1 ? 2 : 4;
     double y = 78.;
     for (unsigned group = first; group <= last; ++group) {
         const std::wstring title = LR"(<TextBlock xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-            HorizontalAlignment="Left" VerticalAlignment="Top" FontSize="13" Foreground="#FF626160" FontFamily=")" +
+            HorizontalAlignment="Left" VerticalAlignment="Top" FontSize="13" FontFamily=")" +
             std::wstring(PlainFont) + L"\" Text=\"" + headings[group] + L"\"/>";
         InstanceHandle heading = 0;
-        if (SUCCEEDED(Load(title.c_str(), &heading)) && SUCCEEDED(AppendToPanel(panel, heading)))
-            PlaceHudElement(heading, 17., y, 260., 18.);
+        if (SUCCEEDED(Load(title.c_str(), &heading)) && SUCCEEDED(PutBrush(heading, L"Foreground", SharedObject(StageDust))) &&
+            SUCCEEDED(AppendToPanel(panel, heading))) PlaceHudElement(heading, 17., y, 260., 18.);
         y += 24.;
         // Stones stand two to a row with a sample of their colour, turntables three to a row.
         const bool stones = group != 1;
@@ -290,7 +341,7 @@ void CollectHudElements(InstanceHandle parent, const Node& root, double bottom, 
     if (depth > 12) return;
     for (const auto& node : nodes) {
         if (!node.id || node.parent != parent || node.id == hud.artwork || node.id == hud.toggle ||
-            node.id == hud.brush || node.id == stage.page || node.id == fullscreenLayout.lyrics ||
+            node.id == hud.brush || node.id == hud.mode || node.id == stage.page || node.id == fullscreenLayout.lyrics ||
             std::find(std::begin(hud.finishPanels), std::end(hud.finishPanels), node.id) != std::end(hud.finishPanels)) continue;
         Point2 origin{};
         double width = 0, height = 0;
@@ -438,6 +489,18 @@ void BuildPlayModes(const Node& root) {
     }
 }
 
+// Left of the button for the finishes; the rest of its markup is the same for all these buttons.
+std::wstring ModeButtonMarkup() {
+    return LR"(x:Name="StudioMode" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,6,138,0"
+            AutomationProperties.Name="Dark or light mode" ToolTipService.ToolTip="Dark or light mode" ToolTipService.Placement="Left">)" + std::wstring(SlabButtonTemplate) +
+            LR"(<Grid Width="18" Height="18"><Path x:Name="StudioSignMoon" Fill="#FF151617" Opacity="0"
+              Data="M 7.5,1.8 A 7.6,7.6 0 1 0 16.12,10.95 A 6.3,6.3 0 0 1 7.5,1.8 Z"/>
+            <Path x:Name="StudioSignSun" Fill="#FF151617" Opacity="0"
+              Data="M 5.3,9 A 3.7,3.7 0 1 1 12.7,9 A 3.7,3.7 0 1 1 5.3,9 Z M 14.9,10 L 17.9,10 L 17.9,8 L 14.9,8 Z M 12.46,13.88 L 14.59,16 L 16,14.59 L 13.88,12.46 Z M 8,14.9 L 8,17.9 L 10,17.9 L 10,14.9 Z
+                M 4.12,12.46 L 2,14.59 L 3.41,16 L 5.54,13.88 Z M 3.1,8 L 0.1,8 L 0.1,10 L 3.1,10 Z M 5.54,4.12 L 3.41,2 L 2,3.41 L 4.12,5.54 Z
+                M 10,3.1 L 10,0.1 L 8,0.1 L 8,3.1 Z M 13.88,5.54 L 16,3.41 L 14.59,2 L 12.46,4.12 Z"/></Grid></Button>)";
+}
+
 void UpdateFullscreenHud(const Node* artwork) {
     const Node* root = artwork ? PlayerRoot(*artwork) : nullptr;
     if (!root) return;
@@ -475,7 +538,12 @@ void UpdateFullscreenHud(const Node* artwork) {
         if (SUCCEEDED(hr)) hr = ConnectStudioClick(hud.brush, ToggleArtworkBrush, root->id, 0);
         if (SUCCEEDED(hr)) hr = AppendToPanel(root->id, hud.brush);
         Log(L"player-customize-button", root, hr);
+        hr = Load((square + ModeButtonMarkup()).c_str(), &hud.mode);
+        if (SUCCEEDED(hr)) hr = ConnectStudioClick(hud.mode, ToggleStageMode, root->id, 0);
+        if (SUCCEEDED(hr)) hr = AppendToPanel(root->id, hud.mode);
+        Log(L"player-mode-button", root, hr);
     }
+    ShowModeSign();
     BuildPlayModes(*root);
     const bool resized = hud.placedWidth != hud.width || hud.placedHeight != hud.height;
     const auto now = GetTickCount64();
@@ -487,7 +555,7 @@ void UpdateFullscreenHud(const Node* artwork) {
     ShowPlayModes();
     hud.elements.clear();
     CollectHudElements(root->id, *root, hud.height * .752, 0);
-    if (hud.brush) hud.elements.push_back({hud.brush, 1., true, true});
+    for (const auto id : {hud.brush, hud.mode}) if (id) hud.elements.push_back({id, 1., true, true});
 }
 
 // What belongs to the record leaves with it.
@@ -500,6 +568,10 @@ void ShowRecordButtons(bool show) {
         ComRef element;
         if (SUCCEEDED(GetInterface(id, ElementInterface, &element.value))) Slot<PutInt>(element.value, SlotVisibility)(element.value, show ? 0 : 1);
     }
+    // Dark and light stay, and move up into the gap.
+    ComRef frame;
+    using PutMargin = HRESULT (STDMETHODCALLTYPE*)(IUnknown*, Edges);
+    if (SUCCEEDED(GetInterface(hud.mode, FrameworkElement, &frame.value))) Slot<PutMargin>(frame.value, 32)(frame.value, {0, 6, show ? 138. : 96., 0});
 }
 
 void KeepInk(Node& node, const wchar_t* ink);
@@ -508,7 +580,7 @@ void KeepInk(Node& node, const wchar_t* ink);
 void StylePlayerPart(Node& node) {
     if (node.playerStyled) return;
     node.playerStyled = true;
-    if (!wcscmp(node.name, L"StudioFocusToggle") || !wcscmp(node.name, L"StudioCustomize") ||
+    if (!wcscmp(node.name, L"StudioFocusToggle") || !wcscmp(node.name, L"StudioCustomize") || !wcscmp(node.name, L"StudioMode") ||
         !wcscmp(node.name, L"StudioShuffle") || !wcscmp(node.name, L"StudioRepeat")) {
         SetThemeResource(node, L"Foreground", StageInk);
         return;

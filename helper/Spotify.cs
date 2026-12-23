@@ -37,6 +37,7 @@ static class Spotify
     static int numbers;
 
     public static bool Busy { get { return main != 0 && port != 0 && !linked; } }
+    public static bool Worn { get { return main != 0 && port != 0; } }
     static readonly string Off = Path.Combine(Helper.Root, @"spotify\off");
     static bool On { get { return !File.Exists(Off); } }
     public static void TurnOff() { try { File.WriteAllText(Off, "While this file is here, Spotify keeps its own look.\r\n"); } catch (Exception problem) { Helper.Tell("The theme could not be turned off: "+problem.Message); } }

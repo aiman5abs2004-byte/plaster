@@ -100,7 +100,7 @@ const LAMP=[-.2525,.7575,.6021], SKY=[0,.4229,.9062], LAMP_SOFT=.24, SKY_SOFT=.9
 const LIGHT=`
 in vec3 vPos;in vec3 vNormal;in vec2 vUV;in vec3 vTangent;in vec3 vBitangent;
 out vec4 color;
-uniform vec4 uColor;uniform vec3 uAlbedo;uniform float uKind,uDistance;uniform sampler2D uArt;uniform vec2 uEtchStep;
+uniform vec4 uColor;uniform vec3 uAlbedo;uniform float uKind,uDistance,uNight;uniform sampler2D uArt;uniform vec2 uEtchStep;
 const int PARTS=10;
 uniform int uLamps,uSkies;uniform vec4 uLampShade[PARTS*6],uSkyShade[PARTS*6];
 const vec3 LAMP=vec3(LAMP_AT), SKY=vec3(SKY_AT);
@@ -237,7 +237,7 @@ vec4 surface(vec3 p, vec3 n, vec3 view) {
     // A clear sheet: nothing but the light it mirrors.
     vec3 r=reflect(-view,n);
     float glance=.04+.96*pow(1.-max(0.,dot(n,view)),5.), lamp=smoothstep(.62,.97,dot(r,LAMP));
-    return vec4(vec3(.97,.985,1.),clamp((.018+glance*.42+lamp*.085)*uColor.a,0.,.8));
+    return vec4(vec3(.97,.985,1.),clamp((.018+glance*.42+lamp*.085)*uColor.a*(1.-.45*uNight),0.,.8));
   }
   vec3 albedo=uAlbedo;
   if(abs(uKind-12.)<.25) {float a=texture(uArt,vUV).a;if(a<.02)discard;return vec4(seen(matte(albedo,p,n,1.)),a*uColor.a);}
@@ -345,7 +345,7 @@ ${hollow?`
   // The glow reaches a little way out of the hollow, over the skin around it.
   if(uBeams>0&&whole<.20) {
     float s=exp(-max(whole,0.)/.050), stain; vec3 c=pow(color.rgb,vec3(2.2)), gem=shine(w,stain);
-    color.rgb=seen(c*mix(vec3(1.),gem*1.04,s*.42)+gem*s*s*.10);
+    color.rgb=seen(c*mix(vec3(1.),gem*1.04,s*.42)+gem*s*s*mix(.10,.045,uNight));
   }`}
 }`);
 const broken=breaking(false), hollow=breaking(true);
@@ -1267,10 +1267,21 @@ function drawMesh(object,p=object.cut?broken:plain) {
   }
   gl.uniformMatrix4fv(p.at('uModel'),false,object.m);
   gl.uniform4fv(p.at('uColor'),object.color);
-  gl.uniform3fv(p.at('uAlbedo'),object.color.slice(0,3).map(c=>Math.pow(c,2.2)));
+  gl.uniform3fv(p.at('uAlbedo'),plasterOf(object));
   gl.uniform1f(p.at('uKind'),object.kind);
   if (object.kind!==4 && object.kind!==5) shadeObject(p,object);
   gl.drawArrays(gl.TRIANGLES,0,object.g.count);
+}
+// In the dark room everything is cast in the plaster of its walls (gallery.js): dark all over, what was
+// paler than the rest still a little paler, and a dyed cast keeps its dye. Only the lettering on the
+// casts turns the other way round, so that it can be read.
+let night=0;
+function plasterOf({color,kind}) {
+  const day=color.slice(0,3).map(c=>Math.pow(c,2.2));
+  if (!night) return day;
+  const bright=Math.max(.25*day[0]+.65*day[1]+.10*day[2],1e-4), deep=Math.pow(bright/.785,.6);
+  const dye=1.7*Math.min(1,Math.max(0,1-Math.min(...day)/Math.max(...day,1e-4)-.14)/.2);     // a grey one has none
+  return day.map((c,i)=>c+((kind===12?.30:[.0730,.0716,.0692][i]*deep*Math.pow(c/bright,dye))-c)*night);
 }
 let frameSink, canPresent, view=null;
 let minimumRenderSize = 0;
@@ -1845,6 +1856,7 @@ function tick(now) {
     gl.uniformMatrix4fv(p.at('uProjection'),false,projection);
     gl.uniform3fv(p.at('uPresentation'),presentation);
     gl.uniform1f(p.at('uDistance'),distance);
+    gl.uniform1f(p.at('uNight'),night);
     gl.uniformMatrix4x3fv(p.at('uGem'),false,gemColor);
     p.lamps=p.skies=-1; p.cut=null;
   });
@@ -1995,6 +2007,6 @@ interaction.addEventListener('keydown',event => {
     if (!inspecting) toggleArtworkCover();
   }
 });
-window.player3D={prepareTrackArtwork,rotateBy,toggleCase,createFrame,beginHandoff,resolveHandoff,finishHandoff,setPlaybackTimeline,setInspectionEnabled,setTurntableEnabled,setSuspended(value){suspended=value},toggleInspection,setRenderSize(size,fit=false){minimumRenderSize=size;miniFraming=fit},setRenderLimit(size){maximumRenderSize=Math.min(size,hardwareLimit)},setQuality(wanted){Object.assign(quality,wanted);meter.cost=0},cost(){meter.wanted=true;return meter.cost},setChromeAccent(color,grey=false,colors=[color,color,color,color]){const next=colors.flatMap(one=>{const peak=Math.max(...one,1e-4);return grey?[.60,.68,.76]:one.map(c=>c/peak*.95+.012);});if(next.some((c,i)=>Math.abs(c-gemTarget[i])>.002)){gemFrom=gemColor;gemTarget=next;gemStart=reducedMotion.matches?-1e9:performance.now();artworkVersion++;}},setGround(value){groundShadow=value;},ready(){return relicsReady},setFrameSink(sink,ready){frameSink=sink;canPresent=ready},setPreferences,setTrack(track){trackTitle=track.title||'LUCENT SESSIONS';if(format==='tape')setTapeEngraving(trackTitle);if(track.id!==artId){if(track.artworkImage){artId=track.id;if(trackArt.image!==track.artworkImage)upload(track.artworkImage)}else{const match=track.art?.match(/^url\("(.*)"\)$/);artwork(track.id,match?.[1])}}},setPlaying(v){playing=v},open(v){openTarget=v?2.55:0},reset:resetPose,flip(apply){if(matchMedia('(prefers-reduced-motion: reduce)').matches){apply();return Promise.resolve()}return new Promise(resolve=>{flipJob={start:performance.now(),apply,resolve,changed:false}})},getState(){return{format,open:openTarget>0,rotation:[rx,ry,rz],meshes:opaque.length+transparent.length,frame,inspecting,discRotation:[inspectX,inspectY],inspection,inspectionAlignment,coverOpen,coverAngle,turntable:turntableModel,tonearm:{cue:armCue,yaw:armYaw,pitch:armPitch}}}};
+window.player3D={prepareTrackArtwork,rotateBy,toggleCase,createFrame,beginHandoff,resolveHandoff,finishHandoff,setPlaybackTimeline,setInspectionEnabled,setTurntableEnabled,setSuspended(value){suspended=value},toggleInspection,setRenderSize(size,fit=false){minimumRenderSize=size;miniFraming=fit},setRenderLimit(size){maximumRenderSize=Math.min(size,hardwareLimit)},setQuality(wanted){Object.assign(quality,wanted);meter.cost=0},cost(){meter.wanted=true;return meter.cost},setChromeAccent(color,grey=false,colors=[color,color,color,color]){const next=colors.flatMap(one=>{const peak=Math.max(...one,1e-4);return grey?[.60,.68,.76]:one.map(c=>c/peak*.95+.012);});if(next.some((c,i)=>Math.abs(c-gemTarget[i])>.002)){gemFrom=gemColor;gemTarget=next;gemStart=reducedMotion.matches?-1e9:performance.now();artworkVersion++;}},setGround(value){groundShadow=value;},setNight(value){if(night!==value){night=value;artworkVersion++;}},ready(){return relicsReady},setFrameSink(sink,ready){frameSink=sink;canPresent=ready},setPreferences,setTrack(track){trackTitle=track.title||'LUCENT SESSIONS';if(format==='tape')setTapeEngraving(trackTitle);if(track.id!==artId){if(track.artworkImage){artId=track.id;if(trackArt.image!==track.artworkImage)upload(track.artworkImage)}else{const match=track.art?.match(/^url\("(.*)"\)$/);artwork(track.id,match?.[1])}}},setPlaying(v){playing=v},open(v){openTarget=v?2.55:0},reset:resetPose,flip(apply){if(matchMedia('(prefers-reduced-motion: reduce)').matches){apply();return Promise.resolve()}return new Promise(resolve=>{flipJob={start:performance.now(),apply,resolve,changed:false}})},getState(){return{format,open:openTarget>0,rotation:[rx,ry,rz],meshes:opaque.length+transparent.length,frame,inspecting,discRotation:[inspectX,inspectY],inspection,inspectionAlignment,coverOpen,coverAngle,turntable:turntableModel,tonearm:{cue:armCue,yaw:armYaw,pitch:armPitch}}}};
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();document.getElementById('render-error').hidden=false;document.getElementById('render-error').textContent='The 3D display was interrupted. Reload to restore it.'});
 })();

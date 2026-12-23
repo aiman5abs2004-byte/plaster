@@ -7,7 +7,7 @@ using Microsoft.Win32;
 
 static class Places
 {
-    public const string Name = "Plaster", Version = "1.0.0", Helper = "Studio Helper.exe", Panel = "Plaster.exe";
+    public const string Name = "Plaster", Version = "1.1.0", Helper = "Studio Helper.exe", Panel = "Plaster.exe", Setup = "PlasterSetup.exe";
 
     // Tests put everything into a folder of their own and leave the PC alone.
     static readonly string test = Environment.GetEnvironmentVariable("PLASTER_TEST");
@@ -23,12 +23,22 @@ static class Places
     public static readonly string Entries = Testing ? @"Software\Plaster Test"+Work.Copy+@"\Uninstall" : @"Software\Microsoft\Windows\CurrentVersion\Uninstall";
     public static readonly string MusicFonts = Path.Combine(Of(Environment.SpecialFolder.LocalApplicationData, "Local"), @"Packages\"+Versions.AppleMusicFamily+@"\LocalState\StudioFonts");
 
+    // The newest version on GitHub. The number stands for this project and stays the same when the project or
+    // its owner gets another name. Tests ask a GitHub of their own on this PC, or nobody.
+    public static readonly string Releases = Testing ? Environment.GetEnvironmentVariable("PLASTER_RELEASES") : "https://api.github.com/repositories/1508532514/releases/latest";
+
     public static string In(string name) { return Path.Combine(Home, name); }
 
     // What is there already. The switches are files, so the helper sees a change at once.
     public static string Installed { get { try { return File.ReadAllText(In("version.txt")).Trim(); } catch (Exception) { return null; } } }
     public static bool HasMusic { get { return Installed != null && !File.Exists(In(@"native\off")); } }
     public static bool HasSpotify { get { return Installed != null && !File.Exists(In(@"spotify\off")); } }
+    public static bool UpdatesItself { get { return !File.Exists(In(@"update\off")); } }
+    public static bool StartsAlways { get { return File.Exists(AutoStart) || File.Exists(OldAutoStart); } }
+
+    // Below zero when the first version is the older one. None at all is older than any.
+    public static int Compare(string one, string other) { return Number(one).CompareTo(Number(other)); }
+    static System.Version Number(string text) { System.Version number; return System.Version.TryParse(text ?? "", out number) ? number : new System.Version(0, 0); }
 }
 
 static class Apps

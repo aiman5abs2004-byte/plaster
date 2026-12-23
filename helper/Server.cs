@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -47,6 +48,11 @@ static class Server
         return File.Exists(file) ? file : null;
     }
 
+    // Every program that the helper opens would get these connections too, and then hold the port for as long
+    // as it runs, even when this helper has long been replaced by a new one.
+    [DllImport("kernel32.dll")] static extern bool SetHandleInformation(IntPtr handle, uint which, uint value);
+    static void Own(Socket socket) { SetHandleInformation(socket.Handle, 1, 0); }
+
     public static void Start()
     {
         Task.Run(async () =>
@@ -58,8 +64,9 @@ static class Server
                 {
                     listener.ExclusiveAddressUse = true;
                     listener.Start(64);
+                    Own(listener.Server);
                     Helper.Log("pages ready on "+Host);
-                    while (true) { var client = await listener.AcceptTcpClientAsync(); var ignored = Talk(client); }
+                    while (true) { var client = await listener.AcceptTcpClientAsync(); Own(client.Client); var ignored = Talk(client); }
                 }
                 catch (Exception problem) { Helper.Log("pages: "+problem.Message); }
                 try { listener.Stop(); } catch (Exception) { }

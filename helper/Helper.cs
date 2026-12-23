@@ -2,9 +2,9 @@
 //  - gives the player's pages to Apple Music and tells them what is playing (Server.cs, Media.cs)
 //  - puts the theme on Apple Music whenever it starts (AppleMusic.cs)
 //  - puts the same look on Spotify (Spotify.cs)
+//  - keeps itself up to date (Update.cs)
 // "Build Helper.ps1" makes it with the compiler every Windows brings along, so it is plain C# 5.
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -49,6 +49,7 @@ static class Helper
     //   --spotify-off        gives Spotify its own look back until --spotify
     //   --open               opens the preview in the browser as well
     //   --stop               ends the one that is running
+    //   --since <time>       comes after an update; an app that was opened since then counts as new
     static readonly string[] orders = { "--stop", "--music", "--spotify", "--spotify-off" };
     static int Main(string[] args)
     {
@@ -68,9 +69,12 @@ static class Helper
             }
             if (told("--stop") || told("--spotify-off") || told("--music-off")) { single.ReleaseMutex(); return 0; }
             foreach (var call in calls) call.Reset();
-            Log("helper started");
+            Log("helper started"+(Update.Installed == null ? "" : ", version "+Update.Installed));
             try
             {
+                long time;
+                int at = Array.IndexOf(args, "--since")+1;
+                if (at > 0 && at < args.Length && long.TryParse(args[at], out time)) since = DateTime.FromFileTimeUtc(time);
                 Server.Start();
                 if (told("--open")) OpenPreview();
                 AppleMusic.WantNow = told("--music");
@@ -108,10 +112,11 @@ static class Helper
     // may look often without being felt. Only a process that was not there before is looked at.
     static void Watch(WaitHandle[] calls)
     {
-        // Tests run only what they need, and leave the other app alone.
-        string apps = Environment.GetEnvironmentVariable("STUDIO_APPS") ?? "music spotify";
+        // Tests run only what they need, look only into a folder of their own, and leave the real apps alone.
+        string apps = Environment.GetEnvironmentVariable("STUDIO_APPS") ?? "music spotify", within = Environment.GetEnvironmentVariable("STUDIO_APPS_IN") ?? "";
         bool music = apps.Contains("music"), spotify = apps.Contains("spotify");
-        if (!music && !spotify) { calls[0].WaitOne(); return; }
+        Func<string> order = () => (AppleMusic.WantNow ? " --open-music" : "")+(Spotify.WantNow ? " --open-spotify" : "");
+        if (!music && !spotify) { while (!Update.Look(false, order(), calls[0]) && !calls[0].WaitOne(250)) { } return; }
         int[] now = new int[1024], before = new int[1024];
         int count = 0, known = 0, turns = 0;
         bool first = true;
@@ -125,10 +130,12 @@ static class Helper
             {
                 if (now[i] == 0 || Array.BinarySearch(before, 0, known, now[i]) >= 0) continue;
                 string path = PathOf(now[i]);
-                if (path == null) continue;
+                if (path == null || !path.StartsWith(within, StringComparison.OrdinalIgnoreCase)) continue;
                 if (music && path.EndsWith(@"\AppleMusic.exe", StringComparison.OrdinalIgnoreCase)) AppleMusic.Seen(now[i], path);
-                else if (spotify && path.EndsWith(@"\Spotify.exe", StringComparison.OrdinalIgnoreCase)) Spotify.Seen(now[i], path, first);
+                else if (spotify && path.EndsWith(@"\Spotify.exe", StringComparison.OrdinalIgnoreCase)) Spotify.Seen(now[i], path, first && !New(now[i]));
             }
+            // Before anything is opened or dressed: a new version may have waited for just this moment.
+            if (Update.Look(AppleMusic.Worn(now, count) || Spotify.Worn, order(), calls[0])) return;
             if (music) AppleMusic.Look(now, count);
             if (spotify) Spotify.Look(now, count);
             var spare = before; before = now; now = spare; known = count;
@@ -143,6 +150,12 @@ static class Helper
         }
     }
     public static bool Alive(int[] ids, int count, int id) { return id != 0 && Array.BinarySearch(ids, 0, count, id) >= 0; }
+    static DateTime since = DateTime.MaxValue;
+    static bool New(int id)
+    {
+        if (since == DateTime.MaxValue) return false;
+        try { using (var one = Process.GetProcessById(id)) return one.StartTime.ToUniversalTime() >= since; } catch (Exception) { return false; }
+    }
 
     public static string PathOf(int id)
     {
@@ -173,116 +186,5 @@ static class Helper
             return text == IntPtr.Zero ? "" : Marshal.PtrToStringUni(text, length/2);
         }
         finally { Marshal.FreeHGlobal(data); CloseHandle(process); }
-    }
-}
-
-// ---- Just enough JSON ---------------------------------------------------------------
-static class Json
-{
-    public static string Quote(string text)
-    {
-        if (text == null) return "null";
-        var out_ = new StringBuilder(text.Length+2).Append('"');
-        foreach (char c in text)
-        {
-            if (c == '"' || c == '\\') out_.Append('\\').Append(c);
-            else if (c < 32 || c == '\u2028' || c == '\u2029') out_.Append("\\u").Append(((int)c).ToString("x4"));
-            else out_.Append(c);
-        }
-        return out_.Append('"').ToString();
-    }
-    public static string Number(double value) { return double.IsNaN(value) || double.IsInfinity(value) ? "0" : value.ToString("R", CultureInfo.InvariantCulture); }
-
-    // Objects become Dictionary<string, object>, lists List<object>, numbers double.
-    public static object Read(string text)
-    {
-        int at = 0;
-        object value = Value(text, ref at, 0);
-        Space(text, ref at);
-        if (at != text.Length) throw new FormatException("JSON goes on after its end");
-        return value;
-    }
-    public static object Get(object from, params string[] path)
-    {
-        foreach (string name in path)
-        {
-            var map = from as Dictionary<string, object>;
-            if (map == null || !map.TryGetValue(name, out from)) return null;
-        }
-        return from;
-    }
-    static void Space(string s, ref int at) { while (at < s.Length && s[at] <= ' ') at++; }
-    static object Value(string s, ref int at, int depth)
-    {
-        Space(s, ref at);
-        if (at >= s.Length || depth > 64) throw new FormatException("JSON ends too early");
-        char c = s[at];
-        if (c == '{')
-        {
-            var map = new Dictionary<string, object>();
-            at++;
-            Space(s, ref at);
-            if (at < s.Length && s[at] == '}') { at++; return map; }
-            while (true)
-            {
-                Space(s, ref at);
-                string name = Text(s, ref at);
-                Space(s, ref at);
-                if (at >= s.Length || s[at++] != ':') throw new FormatException("JSON misses a colon");
-                map[name] = Value(s, ref at, depth+1);
-                Space(s, ref at);
-                if (at >= s.Length) throw new FormatException("JSON ends too early");
-                if (s[at] == ',') { at++; continue; }
-                if (s[at++] == '}') return map;
-                throw new FormatException("JSON misses a comma");
-            }
-        }
-        if (c == '[')
-        {
-            var list = new List<object>();
-            at++;
-            Space(s, ref at);
-            if (at < s.Length && s[at] == ']') { at++; return list; }
-            while (true)
-            {
-                list.Add(Value(s, ref at, depth+1));
-                Space(s, ref at);
-                if (at >= s.Length) throw new FormatException("JSON ends too early");
-                if (s[at] == ',') { at++; continue; }
-                if (s[at++] == ']') return list;
-                throw new FormatException("JSON misses a comma");
-            }
-        }
-        if (c == '"') return Text(s, ref at);
-        if (string.CompareOrdinal(s, at, "true", 0, 4) == 0) { at += 4; return true; }
-        if (string.CompareOrdinal(s, at, "false", 0, 5) == 0) { at += 5; return false; }
-        if (string.CompareOrdinal(s, at, "null", 0, 4) == 0) { at += 4; return null; }
-        int from = at;
-        while (at < s.Length && "+-0123456789.eE".IndexOf(s[at]) >= 0) at++;
-        return double.Parse(s.Substring(from, at-from), NumberStyles.Float, CultureInfo.InvariantCulture);
-    }
-    static string Text(string s, ref int at)
-    {
-        if (at >= s.Length || s[at] != '"') throw new FormatException("JSON misses a text");
-        int from = ++at;
-        while (at < s.Length && s[at] != '"' && s[at] != '\\') at++;
-        if (at < s.Length && s[at] == '"') return s.Substring(from, at++-from);
-        var out_ = new StringBuilder().Append(s, from, at-from);
-        while (at < s.Length)
-        {
-            char c = s[at++];
-            if (c == '"') return out_.ToString();
-            if (c != '\\') { out_.Append(c); continue; }
-            if (at >= s.Length) break;
-            c = s[at++];
-            if (c == 'n') out_.Append('\n');
-            else if (c == 't') out_.Append('\t');
-            else if (c == 'r') out_.Append('\r');
-            else if (c == 'b') out_.Append('\b');
-            else if (c == 'f') out_.Append('\f');
-            else if (c == 'u' && at+4 <= s.Length) { out_.Append((char)int.Parse(s.Substring(at, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture)); at += 4; }
-            else out_.Append(c);
-        }
-        throw new FormatException("JSON text does not end");
     }
 }

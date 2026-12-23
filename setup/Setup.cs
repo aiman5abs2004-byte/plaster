@@ -1,4 +1,4 @@
-// The one window of Plaster: choose the apps, install, change, remove.
+// The one window of Plaster: choose the apps, install, change, update, remove.
 //   PlasterSetup.exe   carries the whole theme inside
 //   Plaster.exe        the same window without it; it stays on the PC to change or remove things
 // "Build Setup.ps1" makes both with the compiler every Windows brings along, so it is plain C# 5.
@@ -6,6 +6,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
@@ -20,32 +21,47 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 
 [assembly: AssemblyTitle("Plaster setup")]
-[assembly: AssemblyProduct("Plaster for Apple Music and Spotify")]
+[assembly: AssemblyProduct(Updates.Product)]
 [assembly: AssemblyVersion(Places.Version+".0")]
 [assembly: AssemblyFileVersion(Places.Version+".0")]
 
 static class Setup
 {
     //   --remove    goes straight to removing
-    //   --quiet     no window: --music, --spotify and --always choose, or --remove
+    //   --check     no window: looks for a newer version and brings it (Updates.cs)
+    //   --quiet     no window: --music, --spotify, --always and --no-updates choose, or --remove, or
+    //               --update, which leaves every choice as it is. The helper calls that one, and
+    //               --open-music and --open-spotify say what it was about to open.
     [STAThread]
     static int Main(string[] args)
     {
         Func<string, bool> told = name => Array.IndexOf(args, name) >= 0;
-        if (told("--quiet"))
-            try
-            {
-                if (told("--remove")) Work.Remove(part => { });
-                else Work.Install(new Choice { Music = told("--music"), Spotify = told("--spotify"), Always = told("--always") }, part => { });
-                return 0;
-            }
-            catch (Exception problem) { Console.Error.WriteLine(problem); return 1; }
+        if (told("--check")) return Updates.Check();
+        if (!told("--quiet")) return Show(told("--remove"));
+        try
+        {
+            if (told("--remove")) Work.Remove(part => { });
+            else if (told("--update")) Work.Renew(((told("--open-music") ? "--music " : "")+(told("--open-spotify") ? "--spotify " : "")).Trim());
+            else Work.Install(new Choice { Music = told("--music"), Spotify = told("--spotify"), Always = told("--always"), Updates = !told("--no-updates") }, part => { });
+            return 0;
+        }
+        catch (Exception problem)
+        {
+            Console.Error.WriteLine(problem);
+            Work.Note("version "+Places.Version+" did not go in: "+problem.Message);
+            return 1;
+        }
+    }
+    // On its own, so that Windows loads what a window needs only when there is one.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static int Show(bool remove)
+    {
         bool first;
         using (new Mutex(true, @"Local\PlasterSetup"+Work.Copy, out first))
         {
             if (!first) { Front(); return 0; }
             var app = new Application();
-            app.Run(new Room(told("--remove")).Window);
+            app.Run(new Room(remove).Window);
         }
         return 0;
     }
@@ -64,7 +80,7 @@ static class Setup
 class Room
 {
     public readonly Window Window;
-    readonly CheckBox music, spotify, always;
+    readonly CheckBox music, spotify, always, updates;
     readonly Button go, second, quiet;
     readonly TextBlock title, says, musicSays, spotifySays;
     readonly FrameworkElement floor, way, buttons, nameMusic, nameSpotify;
@@ -72,9 +88,12 @@ class Room
     readonly Image litMusic, litSpotify;
     readonly bool moves = SystemParameters.ClientAreaAnimation;
     readonly string hasMusic = Apps.Music(), hasSpotify = Apps.Spotify(), was = Places.Installed;
+    readonly bool brings;               // this file has a newer version inside than the one on the PC
     Action onGo, onSecond, onQuiet;
-    bool working, ready;
+    bool working, ready, asked, newest;
+    volatile bool loading;              // only a download so far: the window may still be closed
     Choice chosen;
+    Release found;                      // a newer version on GitHub
 
     T Find<T>(string name) where T : class { return (T)Window.FindName(name); }
     static BitmapImage Picture(string name)
@@ -99,7 +118,7 @@ class Room
             Find<Image>("Lit"+name).Source = Picture("lit-"+name.ToLowerInvariant()+".jpg");
             Find<Image>("Bare"+name).Source = Picture("bare-"+name.ToLowerInvariant()+".jpg");
         }
-        music = Find<CheckBox>("Music"); spotify = Find<CheckBox>("Spotify"); always = Find<CheckBox>("Always");
+        music = Find<CheckBox>("Music"); spotify = Find<CheckBox>("Spotify"); always = Find<CheckBox>("Always"); updates = Find<CheckBox>("Updates");
         go = Find<Button>("Go"); second = Find<Button>("Second"); quiet = Find<Button>("Quiet");
         title = Find<TextBlock>("Title"); says = Find<TextBlock>("Says"); musicSays = Find<TextBlock>("MusicSays"); spotifySays = Find<TextBlock>("SpotifySays");
         floor = Find<FrameworkElement>("Floor"); way = Find<FrameworkElement>("Way"); buttons = Find<FrameworkElement>("Buttons");
@@ -112,7 +131,7 @@ class Room
         Find<Button>("Shut").Click += (o, e) => Window.Close();
         Find<Button>("Small").Click += (o, e) => Window.WindowState = WindowState.Minimized;
         Window.PreviewKeyDown += (o, e) => { if (e.Key == Key.Escape) { e.Handled = true; Window.Close(); } };
-        Window.Closing += (o, e) => { if (working) e.Cancel = true; };      // never leave half a theme behind
+        Window.Closing += (o, e) => { if (working && !loading) e.Cancel = true; };      // never leave half a theme behind
         Find<FrameworkElement>("Handle").MouseLeftButtonDown += (o, e) => { if (e.ButtonState == MouseButtonState.Pressed) Window.DragMove(); };
         Belongs(music, nameMusic, litMusic);
         Belongs(spotify, nameSpotify, litSpotify);
@@ -122,9 +141,9 @@ class Room
         // Tests open it where nobody is disturbed.
         if (Places.Testing) { Window.WindowStartupLocation = WindowStartupLocation.Manual; Window.Left = -20000; Window.Top = 0; Window.ShowActivated = Window.ShowInTaskbar = false; }
         Window.SourceInitialized += (o, e) => Square();
-        RoutedEventHandler keep = (o, e) => { if (ready) try { Work.KeepAlways(always.IsChecked == true); Tell(); } catch (Exception problem) { says.Text = problem.Message; } };
-        always.Checked += keep;
-        always.Unchecked += keep;
+        RoutedEventHandler keep = (o, e) => { if (ready) try { if (o == always) Work.KeepAlways(always.IsChecked == true); else Work.KeepUpdated(updates.IsChecked == true); Tell(); } catch (Exception problem) { says.Text = problem.Message; } };
+        foreach (var box in new[] { always, updates }) { box.Checked += keep; box.Unchecked += keep; }
+        updates.Checked += (o, e) => { if (!ready) Ask(); };
         Find<Image>("Wall").Loaded += (o, e) => { if (go.IsVisible) go.Focus(); };
 
         bool known = hasMusic != null && Apps.Knows(hasMusic);
@@ -138,7 +157,9 @@ class Room
             : "Spotify’s rules don’t allow a changed app and name suspension as a possible result. The choice is yours.";
         music.IsChecked = known && (was == null || Places.HasMusic);
         spotify.IsChecked = hasSpotify != null && was != null && Places.HasSpotify;
-        always.IsChecked = File.Exists(Places.AutoStart) || File.Exists(Places.OldAutoStart);
+        always.IsChecked = Places.StartsAlways;
+        brings = Work.HasTheme && was != null && Places.Compare(was, Places.Version) < 0;
+        updates.IsChecked = was == null || Places.UpdatesItself;
         if (remove && was != null) AskToRemove(); else Choose();
     }
     static string Short(string version) { return version.EndsWith(".0") ? version.Substring(0, version.Length-2) : version; }
@@ -192,11 +213,35 @@ class Room
     {
         ready = false;
         floor.Visibility = music.Visibility = spotify.Visibility = Visibility.Visible;
-        bool newer = Work.HasTheme && was != null && was != Places.Version;
-        string text = was == null ? "White walls, crystals and cast lyrics for your music app.\nChoose one app or both."
-            : newer ? "Version "+Places.Version+" is ready. You have "+was+"." : "Installed. Change your choice here at any time.";
-        Say("PLASTER", text, was == null ? "INSTALL" : newer ? "UPDATE" : "APPLY", Install, null, null, was != null ? "Remove Plaster" : null, AskToRemove);
+        Say("PLASTER", "", "", Install, null, null, was != null ? "Remove Plaster" : null, AskToRemove);
+        Greet();
         Offer();
+    }
+    void Greet()
+    {
+        string next = brings ? Places.Version : found != null ? found.Version : null;
+        says.Text = was == null ? "White walls, crystals and cast lyrics for your music app.\nChoose one app or both."
+            : (next != null ? "Version "+next+" is ready. You have "+was+"." : newest ? "You have the newest version, "+was+"." : "Version "+was+" is installed.")+"\nChange your choice here at any time.";
+        go.Content = was == null ? "INSTALL" : next != null ? "UPDATE" : "APPLY";
+    }
+    // Looks for a newer version while the window is open already. Without an answer everything else still works.
+    void Ask()
+    {
+        if (was == null || brings || asked || updates.IsChecked != true) return;
+        asked = true;
+        new Thread(() =>
+        {
+            Release news = null;
+            bool answered = false;
+            try { news = Updates.Newest(); answered = true; } catch (Exception) { }
+            Window.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                asked = answered;
+                found = news;
+                newest = answered && news == null;
+                if (onGo == Install && !working && !ready) Greet();
+            }));
+        }) { IsBackground = true }.Start();
     }
     // Something has to be chosen first.
     void Offer()
@@ -206,8 +251,15 @@ class Room
     }
     void Install()
     {
-        var choice = new Choice { Music = music.IsChecked == true, Spotify = spotify.IsChecked == true, Always = always.IsChecked == true };
-        Do(was == null ? "Installing…" : "One moment…", tell => Work.Install(choice, tell), () => Ready(choice), Choose);
+        var choice = new Choice { Music = music.IsChecked == true, Spotify = spotify.IsChecked == true, Always = always.IsChecked == true, Updates = updates.IsChecked == true };
+        if (found == null) { Do(was == null ? "Installing…" : "One moment…", tell => Work.Install(choice, tell), () => Ready(choice), Choose); return; }
+        loading = true;
+        Do("Getting version "+found.Version+"…", tell =>
+        {
+            string setup;
+            try { setup = Updates.Fetch(found, part => tell(part*.85), false); } finally { loading = false; }
+            Updates.Run(setup, choice);
+        }, () => Ready(choice), Choose);
     }
     void Ready(Choice choice)
     {
@@ -226,7 +278,8 @@ class Room
     {
         string apps = chosen.Music && chosen.Spotify ? "the apps" : chosen.Music ? "Apple Music" : "Spotify";
         says.Text = (always.IsChecked == true ? "From now on, open "+apps+" as always." : "Until you restart Windows, open "+apps+" as always. After that, use the Plaster folder in the Start menu.")+
-            (chosen.Spotify ? "\nIs the player in Spotify blurry? Turn on hardware acceleration in its settings." : "");
+            ((brings || found != null) && chosen.Music && Apps.Runs("AppleMusic") ? "\nClose Apple Music and open it again to see what is new."
+            : chosen.Spotify ? "\nIs the player in Spotify blurry? Turn on hardware acceleration in its settings." : "");
     }
     void Open(Button button, string order)
     {

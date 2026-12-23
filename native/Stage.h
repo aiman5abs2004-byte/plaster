@@ -15,13 +15,60 @@ thread_local Stage stage;
 
 void ReceiveFullscreenFormat(const wchar_t* format);
 void ReceiveArtworkFinish(const wchar_t* selection);
-void InkStage(bool pale);
+void InkStage(bool pale, bool slowly = false);
+void ShowModeSign();
 void ForgetLyricSheet();
 void ShowStage();
 void HideNativeCover(bool hide);
 
 void PostToStage(const wchar_t* message) {
     if (stage.listening && Find(stage.page)) PostArtworkCommand(stage.page, message);
+}
+
+// ---- Dark and light ----
+// The page keeps the choice and draws both rooms. The app follows with its writing and with the
+// bare wall, which is all there is before the page's first picture. For that moment it remembers
+// the last mode; before there is one it goes by Windows' own setting, just as the page does.
+constexpr wchar_t StageWall[] = SOLID(L"#ffeeedea");
+constexpr wchar_t ModeKey[] = L"Software\\Plaster", ModeValue[] = L"DarkPlayer";
+struct StageMode { bool known = false, dark = false; };
+thread_local StageMode stageMode;
+
+// Everything painted with a shared brush turns with it.
+void TintShared(const wchar_t* markup, Color color) {
+    const GUID solidBrush = {0xb3865c31,0x37c8,0x55c1,{0x8a,0x72,0xd4,0x1c,0x67,0x64,0x2e,0x2a}};
+    using PutColor = HRESULT (STDMETHODCALLTYPE*)(IUnknown*, Color);
+    ComRef brush;
+    auto* shared = SharedObject(markup);
+    if (shared && SUCCEEDED(shared->QueryInterface(solidBrush, reinterpret_cast<void**>(&brush.value))))
+        Slot<PutColor>(brush.value, 7)(brush.value, color);
+}
+void PaintStageWall() {
+    TintShared(StageWall, stageMode.dark ? Color{255,76,74,72} : Color{255,238,237,234});
+}
+bool DarkStage() {
+    if (stageMode.known) return stageMode.dark;
+    stageMode.known = true;
+    const auto read = [](const wchar_t* key, const wchar_t* name, DWORD& value) {
+        DWORD size = sizeof(value);
+        return RegGetValueW(HKEY_CURRENT_USER, key, name, RRF_RT_REG_DWORD, nullptr, &value, &size) == ERROR_SUCCESS;
+    };
+    DWORD value = 0;
+    if (read(ModeKey, ModeValue, value)) stageMode.dark = value != 0;
+    else if (read(L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme", value)) stageMode.dark = value == 0;
+    PaintStageWall();
+    return stageMode.dark;
+}
+void ReceiveStageMode(bool dark) {
+    if (DarkStage() != dark) {
+        stageMode.dark = dark;
+        const DWORD value = dark;
+        const auto kept = RegSetKeyValueW(HKEY_CURRENT_USER, ModeKey, ModeValue, REG_DWORD, &value, sizeof(value));
+        PaintStageWall();
+        if (!stage.shown) InkStage(dark);       // later on the page says when the room has turned
+        Log(dark ? L"player-dark" : L"player-light", Find(stage.page), HRESULT_FROM_WIN32(kept));
+    }
+    ShowModeSign();
 }
 
 class StageReceiver final : public IUnknown {
@@ -63,7 +110,8 @@ public:
         else if (starts(L"stage-fps:")) Log(message.c_str(), Find(page));
         else if (starts(L"studio-format:")) ReceiveFullscreenFormat(message.c_str() + 14);
         else if (starts(L"studio-selected:")) ReceiveArtworkFinish(message.c_str() + 16);
-        else if (starts(L"stage-ink:")) InkStage(message == L"stage-ink:pale");
+        else if (starts(L"stage-ink:")) InkStage(message == L"stage-ink:pale", true);
+        else if (starts(L"studio-mode:")) ReceiveStageMode(message == L"studio-mode:dark");
         else if (message == L"stage-unavailable") stage.giveUpAt = 0;
         else KeepCustomization(message);
         return S_OK;
@@ -84,13 +132,13 @@ bool StartStage(const Node& part) {
     stage = {};
     stage.root = root->id;
     // Until the first picture is there the player is a bare plaster wall.
-    SetThemeResource(*root, L"Background", PlasterWall);
-    InkStage(false);
-    HRESULT hr = Load(LR"(<WebView2 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    SetThemeResource(*root, L"Background", StageWall);
+    InkStage(DarkStage());
+    HRESULT hr = Load((std::wstring(LR"(<WebView2 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Name="StudioStage"
         Grid.RowSpan="16" Grid.ColumnSpan="16" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-        Opacity="0" IsHitTestVisible="False" IsTabStop="False" DefaultBackgroundColor="#FFEEEDEA"
-        AutomationProperties.AccessibilityView="Raw" Source="http://127.0.0.1:4189/gallery.html"/>)", &stage.page);
+        Opacity="0" IsHitTestVisible="False" IsTabStop="False" DefaultBackgroundColor=")") + (DarkStage() ? L"#FF4C4A48" : L"#FFEEEDEA") + LR"("
+        AutomationProperties.AccessibilityView="Raw" Source="http://127.0.0.1:4189/gallery.html"/>)").c_str(), &stage.page);
     if (SUCCEEDED(hr)) hr = ListenToPage(stage.page, new (std::nothrow) StageReceiver(stage.page));
     if (SUCCEEDED(hr)) hr = AppendToPanel(root->id, stage.page, true);
     Log(L"stage", root, hr);

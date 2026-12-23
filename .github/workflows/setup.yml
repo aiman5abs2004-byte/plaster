@@ -1,5 +1,7 @@
 # Makes PlasterSetup.exe from the files in this repository, tries it out and puts it on the Releases
-# page. It starts with a version tag:   git tag v1.0.1   and   git push origin v1.0.1
+# page. It starts with a version tag:   git tag v1.1.1   and   git push origin v1.1.1
+# Installed copies look there once a day and take the newest release. They need this form of the tag and
+# this name of the file.
 name: Setup
 on:
   push:
@@ -22,7 +24,7 @@ jobs:
       - name: Build
         shell: powershell
         run: '& "setup/Build Setup.ps1"'
-      - name: Install, change, repair and remove
+      - name: Install, change, repair, update and remove
         shell: powershell
         run: '& "setup/Test Setup.ps1"; exit $LASTEXITCODE'
       - name: Release

@@ -26,6 +26,18 @@ if (!gl || !gl.getExtension('EXT_color_buffer_float')) {
 gl.getExtension('OES_texture_float_linear');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
+// ---- Dark and light -------------------------------------------------------------
+// Light: white plaster, and the drawings of the edit are pencil and ink on white paper. Dark: the same
+// room cast in dark plaster, and the drawings are chalk on black. Until somebody chooses, the
+// player goes by Windows' own setting.
+const MODE_KEY = 'studio-mode', darkWindows = matchMedia('(prefers-color-scheme: dark)');
+const isMode = value => value === 'dark' || value === 'light';
+const chosenMode = () => { try { const kept = localStorage.getItem(MODE_KEY); return isMode(kept) ? kept : null; } catch { return null; } };
+let mode = chosenMode() || (darkWindows.matches ? 'dark' : 'light');
+document.documentElement.dataset.mode = mode;
+// The white of the paper, and the dark plaster in full light (the same as in scene.js), as light.
+const PAPER = [1.10, 1.093, 1.074], DARK = [.0730, .0716, .0692];
+
 const LENS = 1.1;       // focal length, in window heights
 const HORIZON = .593;   // from the top of the window
 const EYE = 2;          // eye height
@@ -317,6 +329,42 @@ void main() {
   color=vec4(c);
 }`.replaceAll('EYES', (EYE*LENS).toFixed(2)).replaceAll('HANG', '10.').replaceAll('LENSES', LENS.toFixed(2)).replaceAll('HORIZONS', HORIZON.toFixed(3)).replaceAll('EYEH', EYE.toFixed(1)));
 const FAR = [0, 17, 25, 34, 47], GAIN = [.64, 1, 1.24, 1.36, 1.40];
+// The strokes of the trowel, made once. White plaster swallows them in its own light; on dark plaster a
+// smooth wall without them would only be a grey area. Every stroke lies a little askew, so it catches the
+// lamp in its own way, and the last one covers those before it. The picture repeats without a seam.
+const SKIN = 1024;
+const skinShader = program(screenVertex, `
+in vec2 vUv; uniform sampler2D uNoise; out vec4 color;
+vec3 some(vec2 cell, float k) { vec2 c=mod(cell,7.); vec3 q=fract(vec3(c.xyx+k*17.3)*vec3(.1031,.1030,.0973)+.13); q+=dot(q,q.yxz+33.33); return fract((q.xxy+q.yzz)*q.zyx); }
+float soft(vec2 p) { return texture(uNoise,p/256.).r; }
+void main() {
+  vec2 p=vUv*7.; float top=-1., tone=0.;
+  for (int j=-2;j<=2;j++) for (int i=-2;i<=2;i++) for (int k=0;k<4;k++) {
+    vec2 cell=floor(p)+vec2(i,j); vec3 a=some(cell,float(k)), b=some(cell,float(k)+9.); if (b.x<=top) continue;
+    float lean=(b.y-.5)*2.6+(k==3?1.5:0.); vec2 q=p-cell-a.xy; q=vec2(q.x*cos(lean)+q.y*sin(lean),q.y*cos(lean)-q.x*sin(lean)); q.y+=(a.z-.5)*.34*q.x*q.x;
+    float wide=.20+.22*a.z, rough=(soft(vec2(q.x*23.+b.z*200.,k*31))-.5)*.07; vec2 far=vec2(abs(q.x)/(1.05+.5*b.z),(abs(q.y)+rough)/wide);
+    if (far.x>=1.||far.y>=1.) continue;
+    top=b.x; float end=smoothstep(1.,.55,far.x)*smoothstep(1.,.80,far.y);
+    tone=((b.z-.5)*1.1+q.y/wide*(a.x-.5)*.9+(soft(vec2(q.x*5.+b.y*90.,q.y*150.+b.x*70.))-.5)*.75)*end+smoothstep(.87,1.,far.y)*sign(q.y)*.30*smoothstep(1.,.7,far.x);
+  }
+  color=vec4(.5+.30*tone);
+}`);
+let skin = null;
+function trowel() {
+  if (skin) return;
+  skin = { texture:gl.createTexture(), framebuffer:gl.createFramebuffer(), width:SKIN, height:SKIN };
+  bind(0, skin.texture);
+  gl.texStorage2D(gl.TEXTURE_2D, 1+Math.log2(SKIN), gl.R8, SKIN, SKIN);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, skin.framebuffer);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, skin.texture, 0);
+  gl.disable(gl.BLEND);
+  gl.disable(gl.DEPTH_TEST);
+  skinShader.use();
+  fullScreen(skin);
+  bind(0, skin.texture);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+}
 // A small map of the room, made once: the first wall that has anything at a place, and the
 // first one that hides everything behind it. It looks far enough around for the parallax.
 const MAP = { width:160, height:90 };
@@ -335,7 +383,7 @@ void main() {
 const roomShader = program(screenVertex, `
 in vec2 vUv; out vec4 color;
 uniform sampler2DArray uRoom; uniform sampler2D uFloor, uShade, uMap;
-uniform vec2 uCamera, uFine; uniform float uAspect, uBaked, uPower;
+uniform vec2 uCamera, uFine; uniform float uAspect, uBaked, uPower, uNight, uSkinFine; uniform sampler2D uSkin;
 ${BEND}${WHOSE}
 vec3 on(float layer, vec2 s) { return vec3(bend(s.x)/uBaked+.5,s.y,layer); }
 // Milky stone with a light inside, in a colour of the album. Its cut faces stay apart: the one turned
@@ -344,10 +392,20 @@ vec3 on(float layer, vec2 s) { return vec3(bend(s.x)/uBaked+.5,s.y,layer); }
 // face: how dark and how light a facet can be on this wall. hold: on the dark walls further back the
 // light beside a crystal must stay well below the crystal itself.
 float beam;   // how much of this point is crystal
-vec3 light(vec4 t, vec3 at, float gain, float power, vec2 face, float hold) {
+// The same room in dark plaster. Like the white one it has a single colour, and only the light makes a
+// difference. In real dark plaster the depth of the room would sink into black, so the light is evened
+// out from wall to wall, but not from crumb to crumb: every crack and joint stays as clear as it was.
+vec3 night(vec4 t, vec3 at, float gain, float fine, float skin) {
+  float broken=smoothstep(.37,.45,t.b); vec4 m=textureLod(uRoom,at,fine+mix(2.5,5.,broken)); float mean=m.r/max(m.a,.06);
+  float wide=mean*mean*2.*gain, crumb=clamp((t.r*t.r*2.*gain+.0008)/(wide+.0008),.15,2.5);
+  return vec3(${DARK})*pow(max(wide,.0010),.50)*pow(crumb,mix(.85,1.15,broken))*(1.+skin*(1.-broken));
+}
+// skin: the strokes of the trowel here, seen only on dark plaster.
+vec3 light(vec4 t, vec3 at, float gain, float power, vec2 face, float hold, float fine, float skin) {
   beam=smoothstep(.03,.97,(t.b-.45)/.55); float worn=min(1.,t.b/.45), lamp=t.r*t.r*2.*gain, spill=t.g*t.g*4.*(1.-beam)*(1.-beam);
   spill*=spill/(spill+.035); spill/=1.+hold*spill;
   vec3 plaster=lamp*vec3(1.,1.-.006*worn,1.-.022*worn);
+  if (uNight>0.) { plaster=mix(plaster,night(t,at,gain,fine,skin),uNight); spill*=1.-.66*uNight; }
   // Most of the plaster is far from every crystal.
   if (beam<=0.&&spill<.0010) return plaster;
   vec4 w=whose(at.z,at.xy); vec3 gem=uGem*w;
@@ -368,13 +426,21 @@ void main() {
   vec2 there=texture(uMap,vec2(bend(s.x)/uBaked+.5,s.y)).rg*8.; float first=floor(there.x+.02), last=ceil(there.y-.02);
   ${[1, 2, 3, 4].map(i => `if (first<=${i}.&&last>=${i}.&&left>=.002&&s.y<${(LOW[i]+.002).toFixed(4)}) {
     vec3 at=on(${i}.,s+eye*${(1/FAR[i]).toFixed(6)}); vec4 t=textureLod(uRoom,at,fine);
-    if (t.a>.003) { c+=light(t,at,${GAIN[i].toFixed(2)},uPower,${i === 1 ? 'vec2(.34,.68),0.' : 'vec2(.235,.335),2.4'})*t.a*left; if (beam>0.) stone+=beam*t.a*left; left*=1.-t.a; }
+    if (t.a>.003) {
+      float skin=uNight>0.?textureLod(uSkin,vec2(at.x*uBaked,at.y)*${(1.15*FAR[i]/17).toFixed(3)}+${(i*.37).toFixed(2)},uSkinFine+${Math.log2(FAR[i]/17).toFixed(2)}).r*2.-1.:0.;
+      c+=light(t,at,${GAIN[i].toFixed(2)},uPower,${i === 1 ? 'vec2(.34,.68),0.' : 'vec2(.235,.335),2.4'},fine,skin*${[0, .30, .26, .22, .18][i]})*t.a*left; if (beam>0.) stone+=beam*t.a*left; left*=1.-t.a;
+    }
   }`).join('\n  ')}
   if (left>=.002&&s.y>HORIZONS) {
     // The lamp makes a pool of light around the record.
     vec2 pool=vec2(s.x*.92,(s.y-.80)*1.5);
-    vec3 at=on(0.,s+eye*min(max(s.y-HORIZONS,.012)/EYES,1./1.2));
-    c+=light(textureLod(uRoom,at,fine),at,${GAIN[0].toFixed(2)}*mix(.62,1.,exp(-dot(pool,pool))),uPower,vec2(0.,1.),5.)*texture(uFloor,vUv).r*left;
+    float far=max(s.y-HORIZONS,.012)/EYES, shaded=texture(uFloor,vUv).r, skin=0.;
+    vec3 at=on(0.,s+eye*min(far,1./1.2)); vec4 t=textureLod(uRoom,at,fine);
+    if (uNight>0.) {
+      float z=1./far; skin=(textureLod(uSkin,vec2((s.x+eye.x*far)*z/LENSES,z)*.24,uSkinFine+log2(max(z*sqrt(z)*.052,.05))).r*2.-1.)*.24*smoothstep(26.,9.,z);
+      t.b*=1.-uNight; shaded*=mix(1.,sqrt(shaded),uNight);
+    }
+    c+=light(t,at,${GAIN[0].toFixed(2)}*mix(mix(.62,.40,uNight),1.,exp(-dot(pool,pool))),uPower,vec2(0.,1.),5.,fine,skin)*shaded*left;
   }
   // The letters throw a soft shadow on everything behind them.
   c*=1.-.55*texture(uShade,vUv+vec2(-.0105/uAspect,.0150)).r;
@@ -415,40 +481,57 @@ void main() {
   color=vec4(c/16.*uPower,1.);
 }`);
 const finishShader = program(screenVertex, `
-in vec2 vUv; uniform sampler2D uImage, uBloom; uniform vec2 uSize; uniform float uPunch, uBlack; uniform vec3 uInk; out vec4 color;
+in vec2 vUv; uniform sampler2D uImage, uBloom; uniform vec2 uSize; uniform float uPunch, uBlack, uPaper, uNight; uniform vec3 uInk; out vec4 color;
 void main() {
   vec4 image=texture(uImage,vUv); vec3 c=image.rgb; vec2 q=(vUv-vec2(.5,.52))*vec2(1.,.86);
   c*=1.-.10*smoothstep(.34,.86,length(q))*(1.-uBlack);
+  // Paper is only paper: nothing on it glows.
+  if (uPaper*uBlack<.5) {
   // What glows also colours the wall in front of it: on white plaster more light alone would not show.
   // The light lies around a crystal and not on it, where it would wash out the cut faces.
   vec3 glow=texture(uBloom,vUv).rgb; float most=max(glow.r,max(glow.g,glow.b));
-  float around=1.-.90*(1.-image.a)*(1.-uBlack);
+  float around=1.-.90*max(1.-image.a,0.)*(1.-uBlack);
   c=c*mix(vec3(1.),glow/max(most,1e-4),min(.52,most*around*.95)*(1.-uBlack))+glow*(around*mix(.52,.62,uBlack));
-  // A look back at the room between two cuts: the same picture, printed much harder.
+  }
+  // A look back at the room between two cuts: the same picture, printed much harder. Between two white
+  // drawings it is bleached, and only its light is left; the ink on it stays black. Dark plaster stays dark
+  // in it: its light and shade move apart, and the words turn as white as the chalk before and after them.
   if (uPunch>0.) {
-    float l=dot(c,vec3(.25,.60,.15)), hard=smoothstep(.20,.86,l);
-    vec3 print=mix(uInk*.012+.004,vec3(1.9,1.89,1.87),hard)+(c-l)*1.6;
+    float l=dot(c,vec3(.25,.60,.15)), stone=1.-min(image.a,1.);
+    vec3 print=mix(vec3(BLEACH)*(1.-stone*.9),vec3(1.9,1.89,1.87),smoothstep(.02,.62,l)*(1.-stone*.5))+(c-l)*1.6;
+    if (uNight>0.) {
+      float full=max(c.r,max(c.g,c.b)), dye=smoothstep(.15,.45,(full-min(c.r,min(c.g,c.b)))/max(full,1e-4));
+      print=mix(print,mix(mix(mix(uInk*.002+.008,vec3(.112,.110,.106),smoothstep(.014,.084,l)),vec3(1.5,1.49,1.46),smoothstep(.12,.31,l))+(c-l)*1.4,c*1.3,max(stone,dye)),uNight);
+    }
+    print=mix(print,c,clamp(image.a-1.,0.,1.));
     c=mix(c,max(print,0.),uPunch*.86);
   }
   float peak=max(c.r,max(c.g,max(c.b,1e-5))), level=peak<.7?peak:.7+.3*(1.-exp((.7-peak)/.3));
   c=mix(c/peak*level,vec3(level),.75*smoothstep(1.6,5.,peak));
   c=pow(c,vec3(1./2.2));
-  c=mix(c,max(c,vec3(.051)),uBlack);
+  c=mix(c,max(c,vec3(.051)),uBlack*(1.-uPaper));
   // Half a step of fixed ordered dither keeps soft shadows free of bands.
   float d=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
   color=vec4(c+d/255.,1.);
-}`);
+}`.replace('BLEACH', '.64,.635,.62'));
 const HAND = `
 float hash(vec2 p) { vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 uniform sampler2D uNoise;   // random numbers, made once (gallery.js)
 float soft(vec2 p) { vec2 i=floor(p), f=fract(p); return textureLod(uNoise,(i+f*f*(3.-2.*f)+.5)/256.,0.).r; }
 vec2 pair(vec2 p) { vec2 i=floor(p), f=fract(p); return textureLod(uNoise,(i+f*f*(3.-2.*f)+.5)/256.,0.).rg; }`;
-// The room as a drawing, for the black pictures of the edit: loose chalk lines along every
-// broken edge, thinner and fainter with the distance, chalk hatched on where the plaster is
+// Chalk on black, or pencil on white paper. A line has the same strength for the eye on both: what
+// it adds to the black it takes from the white. `over` lays a stroke on what is there already.
+const SHEET = `
+uniform float uPaper; const vec3 PAPER=vec3(${PAPER.map(c => c.toFixed(3))});
+vec3 pencil(float x) { return PAPER*pow(vec3(1.-.90*pow(clamp(x,0.,1.),.58)),vec3(2.2,2.2,2.17)); }
+vec3 crayon(vec3 ink, float thick) { return PAPER*pow(clamp(ink,.015,1.),vec3(thick)); }
+vec3 over(vec3 c, float x) { return uPaper>.5?min(c,pencil(x)):max(c,vec3(.92,.90,.84)*x); }`;
+// The room as a drawing, for the pictures of the edit between the lit ones: loose lines along every
+// broken edge, thinner and fainter with the distance, strokes hatched on where the plaster is
 // worn, and the crystals in the album's colours. It lies exactly on the lit room.
 const sketchShader = program(screenVertex, `
 in vec2 vUv; uniform sampler2D uLines, uRecord; uniform vec4 uRecordAt, uHand; uniform vec2 uCamera; uniform float uAspect, uBaked, uHeight, uSeed, uRun, uGrown; out vec4 color;
-${BEND}${WHOSE}${HAND}
+${BEND}${WHOSE}${HAND}${SHEET}
 vec4 lines(vec2 s) { return textureLod(uLines,vec2(bend(s.x)/uBaked+.5,s.y),0.); }
 vec2 shake(vec2 p, float seed, float size) { return ((pair(p*11.+seed)-.5)+(pair(p*37.+seed)-.5)*.40)*size; }
 float record(vec2 p, float level) { vec2 r=(p-uRecordAt.xy)/uRecordAt.zw, o=abs(r-.5); return textureLod(uRecord,vec2(r.x,1.-r.y),level).a*(1.-smoothstep(.5,.62,max(o.x,o.y))); }
@@ -458,7 +541,10 @@ void main() {
   float at=lines(s+eye*.047).a*5., near=clamp((at-1.)/3.,0.,1.); bool ground=at<.5;
   vec2 q=s+eye*(ground?max(s.y-HORIZON,.012)/EYES:.0213+.0081*clamp(at-1.,0.,1.)+.0106*clamp(at-2.,0.,1.)+.0188*clamp(at-3.,0.,1.));
   vec4 here=lines(q); float strong=ground?.60:mix(.42,1.,near), shard=smoothstep(.465,.49,here.b);
-  const vec3 CHALK=vec3(.92,.90,.84); vec3 c=vec3(0.);
+  bool paper=uPaper>.5; vec3 c=vec3(0.);
+  // On paper the pencil has rubbed a soft tone over the walls behind the opening, more with every one.
+  if (paper) c=PAPER*(1.-(ground?0.:1.-near)*SHADE*(.80+.40*soft(vec2(dot(s,vec2(.83,-.56))*5.,dot(s,vec2(.56,.83))*46.)+uRun)));
+  vec3 bare=c;
   // Most of the paper stays empty, so every step first looks whether anything is near.
   // Hatching: short fine strokes, brightest along the broken edge, in a direction of its own on
   // every wall. The hand gets further with every drawing.
@@ -467,8 +553,12 @@ void main() {
     float lean=.76+.20*sin((floor(at+.5)+shard)*2.1)+.26*(hash(vec2(uRun,2.))-.5)+.04*hash(vec2(uSeed,5.)), down=dot(s,vec2(cos(lean),-sin(lean))), across=dot(s,vec2(sin(lean),cos(lean)));
     float line=across*122.+(soft(vec2(down*4.,across*11.)+uSeed*3.1)-.5)*1.7+uSeed, id=floor(line), dry=soft(vec2(down*17.+hash(vec2(id,uSeed))*40.,id*3.7));
     float stroke=(1.-smoothstep(.10,.27,abs(fract(line)-.5)+(dry-.5)*.26))*smoothstep(.20,.42,dry)*step(hash(vec2(id,uRun)),uGrown);
-    c=CHALK*worn*strong*stroke*uHand.y*mix(1.35,.55,smoothstep(0.,1.,here.r));
-    if (gem>0.) c=mix(c,(own(whose(ground?0.:5.-floor(at+.5),vec2(bend(q.x)/uBaked+.5,q.y)))*(.18+1.35*facet*facet)+.10*facet*facet*facet)*(.66+.50*stroke),gem);
+    c=over(c,worn*strong*stroke*uHand.y*mix(1.35,.55,smoothstep(0.,1.,here.r)));
+    if (gem>0.) {
+      vec3 stone=own(whose(ground?0.:5.-floor(at+.5),vec2(bend(q.x)/uBaked+.5,q.y)));
+      // On paper it is crayon: thick where the crystal is dark, thinner on its bright facets.
+      c=mix(c,paper?crayon(stone,mix(1.45,.62,facet*facet)*(.62+.38*stroke)):(stone*(.18+1.35*facet*facet)+.10*facet*facet*facet)*(.66+.50*stroke),gem);
+    }
   }
   // Loose strokes along the edges, drawn two or three times over.
   if (here.r<.6) for (int i=0;i<3;i++) {
@@ -477,12 +567,12 @@ void main() {
     vec2 slip=(i==0?vec2(0.):i==1?vec2(.0046,-.0030):vec2(-.0034,-.0052))*uHand.w;
     float away=lines(q+slip+shake(s,uSeed+11.+k*23.,(.0062+.0036*k)*uHand.w)).r*.050; if (away>.0016+px*2.) continue;
     float wide=max(px*.55,.00060*(.55+.50*strong+.95*soft(s*17.+uSeed+k*5.))), gaps=smoothstep(k==0.?.14:.40,k==0.?.22:.48,soft(s*7.+uRun*1.3+k*9.));
-    c=max(c,CHALK*strong*.72*(1.-smoothstep(wide,wide+px*1.2,away))*gaps*(k==0.?1.:uHand.x)*(.66+.50*soft(s*21.+uSeed*1.7+k*3.)));
+    c=over(c,strong*.72*(1.-smoothstep(wide,wide+px*1.2,away))*gaps*(k==0.?1.:uHand.x)*(.66+.50*soft(s*21.+uSeed*1.7+k*3.)));
   }
   // Joints, holes, rubble and the edges of the crystals are thin.
   if (here.g<.35) {
     float away=lines(q+shake(s,uSeed+83.,mix(.0046,.0022,shard))).g*.030, slim=max(px*.42,.00040);
-    c=max(c,CHALK*(1.-smoothstep(slim,slim+px*1.15,away))*mix(smoothstep(.26,.36,soft(s*11.+uRun*2.1+5.)),1.,shard)*mix(strong*.36,.86,shard)*(.70+.45*soft(s*19.+uSeed*1.9)));
+    c=over(c,(1.-smoothstep(slim,slim+px*1.15,away))*mix(smoothstep(.26,.36,soft(s*11.+uRun*2.1+5.)),1.,shard)*mix(strong*.36,.86,shard)*(.70+.45*soft(s*19.+uSeed*1.9)));
   }
   // The shadow of the record on the floor, in flat strokes.
   if (s.y>HORIZON) {
@@ -490,22 +580,23 @@ void main() {
     float dark=record(vec2(on.x*LENSES/HANG,HORIZON-(on.y-EYEH)*LENSES/HANG),2.6)*smoothstep(HANG-1.2,HANG+.4,z);
     if (dark>.25) {
       float row=s.y*105.+(soft(vec2(s.x*3.,s.y*24.)+uSeed)-.5)*1.5+uSeed; row=1.-smoothstep(.08,.24,abs(fract(row)-.5)+(soft(vec2(s.x*11.,floor(row)*3.1)+uSeed)-.5)*.46);
-      c=max(c,CHALK*row*smoothstep(.25,.75,dark)*uHand.z);
+      c=over(c,row*smoothstep(.25,.75,dark)*uHand.z);
     }
   }
   // The drawing keeps clear of the record.
-  c*=1.-.94*smoothstep(.03,.42,record(s,3.4));
+  c=mix(c,bare,.94*smoothstep(.03,.42,record(s,3.4)));
   color=vec4(c,1.);
-}`.replaceAll('EYES', (EYE*LENS).toFixed(2)).replaceAll('HANG', '10.').replaceAll('LENSES', LENS.toFixed(2)).replaceAll('HORIZON', HORIZON.toFixed(3)).replaceAll('EYEH', EYE.toFixed(1)));
-// The record as a drawing, for the black pictures of the edit.
+}`.replace('SHADE', '.22').replaceAll('EYES', (EYE*LENS).toFixed(2)).replaceAll('HANG', '10.').replaceAll('LENSES', LENS.toFixed(2)).replaceAll('HORIZON', HORIZON.toFixed(3)).replaceAll('EYEH', EYE.toFixed(1)));
+// The record as a drawing, for the same pictures.
 const drawnShader = program(`
 uniform vec4 uPlace; out vec2 vUv; void main() { vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1); vUv=q; gl_Position=vec4(uPlace.xy+q*uPlace.zw,0.,1.); }`, `
-in vec2 vUv; uniform sampler2D uImage; uniform vec2 uTexel; uniform vec3 uInk, uSecond, uLine; uniform float uSeed, uRun; uniform vec3 uLook; out vec4 color;${HAND}
-float tone(vec2 p) { vec4 t=texture(uImage,p); return pow(clamp(dot(t.rgb,vec3(.3,.55,.15)),0.,1.),.62)+t.a*.55; }
+in vec2 vUv; uniform sampler2D uImage; uniform vec2 uTexel; uniform vec3 uInk, uSecond; uniform float uSeed, uRun; uniform vec3 uLook; uniform vec2 uCast; out vec4 color;${HAND}${SHEET}
+// uCast: a record of dark plaster is read as if it were the white one.
+float tone(vec2 p) { vec4 t=texture(uImage,p); return pow(clamp(dot(t.rgb,vec3(.3,.55,.15)),0.,1.),.62)*uCast.x+t.a*(.55+uCast.y); }
 void main() {
   vec2 q=vUv*9.; vec2 p=vUv+(pair(q+uSeed)-.5)*.013+(pair(q*4.+uSeed)-.5)*.004;
-  vec4 t=texture(uImage,p); float a=t.a, l=pow(clamp(dot(t.rgb,vec3(.3,.55,.15))/max(a,.05),0.,1.),.62);
-  vec2 e=uTexel*1.7; float gx=tone(p+vec2(e.x,0.))-tone(p-vec2(e.x,0.)), gy=tone(p+vec2(0.,e.y))-tone(p-vec2(0.,e.y));
+  vec4 t=texture(uImage,p); float a=t.a, l=clamp(pow(clamp(dot(t.rgb,vec3(.3,.55,.15))/max(a,.05),0.,1.),.62)*uCast.x+uCast.y,0.,1.);
+  vec2 e=uTexel*(1.7+1.1*uPaper); float gx=tone(p+vec2(e.x,0.))-tone(p-vec2(e.x,0.)), gy=tone(p+vec2(0.,e.y))-tone(p-vec2(0.,e.y));
   float edge=smoothstep(.10,.30,length(vec2(gx,gy)));
   float lean=mix(.3,1.2,hash(vec2(uSeed,2.))); vec2 along=vec2(cos(lean),sin(lean)); float across=dot(vUv,vec2(-along.y,along.x)), down=dot(vUv,along), dry=soft(vec2(down*24.,across*130.)+uSeed);
   float lit=smoothstep(.24,.50,l+(dry-.5)*.20), high=smoothstep(.58,.76,l+(dry-.5)*.16);
@@ -513,8 +604,16 @@ void main() {
   // that waver and break off, so that every place stays as bright as it was.
   float stroke=across*84.+(soft(vec2(down*6.,across*17.)+uSeed*3.1)-.5)*1.1+uSeed;
   float chalk=1.-smoothstep(.20,.40,abs(fract(stroke)-.5)+(soft(vec2(down*24.,floor(stroke)*3.7)+uSeed)-.5)*.42);
-  vec3 c=mix(uSecond*.55,uInk,lit)*(.72+.45*dry); c=mix(c,uLine*(.05+.80*chalk),high); float fill=smoothstep(.45,.75,a)*uLook.x*mix(1.,lit,uLook.z);
-  c*=fill; float broken=step(uLook.y,soft(q*2.1+uRun*1.7)); float pen=edge*broken; c=mix(c,uLine,pen); fill=max(fill,pen);
+  float fill=smoothstep(.45,.75,a)*uLook.x*mix(1.,lit,uLook.z), broken=step(uLook.y,soft(q*2.1+uRun*1.7)), pen=edge*broken;
+  if (uPaper>.5) {
+    // On paper the plaster is the paper itself, with a few pencil strokes on it, and the record is crayon.
+    float rubbed=soft(vec2(down*7.,across*150.)+uSeed*2.3)*.62+soft(vec2(down*31.,across*310.)+uSeed)*.38;
+    vec3 c=crayon(mix(uSecond,uInk,lit),fill*mix(1.25,.95,lit)*(.30+.80*smoothstep(.20,.66,rubbed)));
+    c=mix(c,pencil(chalk*fill*(.045+.10*smoothstep(.95,.70,l))),high); c=mix(c,pencil(.90),pen);
+    float whole=max(max(fill,pen),smoothstep(.10,.60,a)); color=vec4(c*whole,whole); return;
+  }
+  const vec3 LINE=vec3(.92,.90,.84); vec3 c=mix(uSecond*.55,uInk,lit)*(.72+.45*dry); c=mix(c,LINE*(.05+.80*chalk),high);
+  c*=fill; c=mix(c,LINE,pen); fill=max(fill,pen);
   // Nothing of the room shows through it.
   color=vec4(c,max(fill,smoothstep(.10,.60,a)));
 }`);
@@ -534,7 +633,10 @@ const camera = { x:0, y:0 };
 const CLEAR = [.60, .68, .76], four = one => [...one, ...one, ...one, ...one];
 const gem = { now:four(CLEAR), from:four(CLEAR), to:four(CLEAR), start:-1e9 };
 let targets, pulse = 0, power = 0;
-const lyrics = window.createGalleryLyrics(gl, { program, LENS, HORIZON, EYE, stage, reducedMotion });
+// night: how far the room has turned dark, from 0 to 1. paper: whether the drawings are on white.
+const DUSK = .95;       // seconds from one mode to the other
+let night = mode === 'dark' ? 1 : 0, dusk = night, turning = night, paper = mode === 'light';
+const lyrics = window.createGalleryLyrics(gl, { program, LENS, HORIZON, EYE, PAPER, stage, reducedMotion });
 
 function artRect() {
   const { width:w, height:h, art } = stage;
@@ -607,13 +709,13 @@ function bind(unit, texture, kind=gl.TEXTURE_2D) {
   gl.activeTexture(gl.TEXTURE0+unit);
   gl.bindTexture(kind, texture);
 }
-function begin(output, color=true, depth=false) {
+function begin(output, color=true, depth=false, ground=[0, 0, 0, 0]) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, output.framebuffer);
   gl.viewport(0, 0, output.width, output.height);
   gl.disable(gl.BLEND);
   gl.depthMask(true);
   gl.clearDepth(1);
-  gl.clearColor(0, 0, 0, 0);
+  gl.clearColor(...ground);
   if (color || depth) gl.clear((color ? gl.COLOR_BUFFER_BIT : 0) | (depth ? gl.DEPTH_BUFFER_BIT : 0));
 }
 function blur(from, to, x, y) {
@@ -700,6 +802,7 @@ function drawRoom(output) {
   const { width:w, height:h } = stage;
   gl.disable(gl.DEPTH_TEST);
   gl.disable(gl.CULL_FACE);
+  if (night) trowel();
   roomShader.use();
   bind(0, room.texture, gl.TEXTURE_2D_ARRAY);
   bind(1, targets.floor.texture);
@@ -714,6 +817,10 @@ function drawRoom(output) {
   gl.uniform1f(roomShader.at('uAspect'), w/h);
   gl.uniform1f(roomShader.at('uBaked'), room.aspect);
   gl.uniform1f(roomShader.at('uPower'), power);
+  gl.uniform1f(roomShader.at('uNight'), night);
+  bind(5, (skin || targets.shade).texture);
+  gl.uniform1i(roomShader.at('uSkin'), 5);
+  gl.uniform1f(roomShader.at('uSkinFine'), Math.log2(1.15*SKIN/canvas.height));
   bind(3, room.map.texture);
   gl.uniform1i(roomShader.at('uMap'), 3);
   const wide = w/h*.5+.016, fine = Math.log2(room.height/canvas.height);
@@ -749,9 +856,10 @@ function drawRecord(cut) {
   const finest = Math.min(2000, model.clientWidth*Math.min(Math.max(devicePixelRatio||1, 2), 2.5), width*canvas.width/stage.width*2) || 1;
   gl.uniform2f(drawnShader.at('uTexel'), 1/finest, model.width/model.height/finest);
   gl.uniform4f(drawnShader.at('uPlace'), x/stage.width*2-1, 1-(y+height)/stage.height*2, width/stage.width*2, height/stage.height*2);
-  gl.uniform3fv(drawnShader.at('uInk'), inks(.80, .06, 0, 3));
-  gl.uniform3fv(drawnShader.at('uSecond'), inks(.42, .03, 3, 6));
-  gl.uniform3f(drawnShader.at('uLine'), .92, .90, .84);
+  gl.uniform3fv(drawnShader.at('uInk'), paper ? inks(1, 0, 0, 3) : inks(.80, .06, 0, 3));
+  gl.uniform3fv(drawnShader.at('uSecond'), paper ? inks(1, 0, 3, 6) : inks(.42, .03, 3, 6));
+  gl.uniform1f(drawnShader.at('uPaper'), paper ? 1 : 0);
+  gl.uniform2f(drawnShader.at('uCast'), 1+1.42*night, -.265*night);
   gl.uniform1f(drawnShader.at('uSeed'), step%53*1.7);
   gl.uniform1f(drawnShader.at('uRun'), cut.index%37*2.3);      // what the pen left out stays the same until the next cut
   gl.uniform3f(drawnShader.at('uLook'), ...look);
@@ -786,9 +894,10 @@ function drawSketch(output, cut) {
   gl.uniform1f(sketchShader.at('uHeight'), canvas.height);
   gl.uniform1f(sketchShader.at('uSeed'), drawnPicture%61*1.3);
   gl.uniform1f(sketchShader.at('uRun'), cut.index%41*2.9);
-  gl.uniform1f(sketchShader.at('uGrown'), Math.min(1, .55+Math.floor(cut.picture/2)*.15));
+  gl.uniform1f(sketchShader.at('uGrown'), Math.min(1, (paper ? .78 : .55)+Math.floor(cut.picture/2)*.15));
   gl.uniform4f(sketchShader.at('uHand'), ...ROOM_LOOKS[cut.index%ROOM_LOOKS.length]);
-  gl.uniformMatrix4x3fv(sketchShader.at('uGem'), false, gemMatrix(inks(.80, .06)));
+  gl.uniformMatrix4x3fv(sketchShader.at('uGem'), false, gemMatrix(paper ? inks(1, 0) : inks(.80, .06)));
+  gl.uniform1f(sketchShader.at('uPaper'), paper ? 1 : 0);
   bind(4, room.tint);
   gl.uniform1i(sketchShader.at('uTint'), 4);
   fullScreen(output);
@@ -805,9 +914,25 @@ function finish(now, cut) {
   gl.disable(gl.DEPTH_TEST);
   gl.disable(gl.CULL_FACE);
   gl.disable(gl.BLEND);
+  if (!cut.black || !paper) spread(flat, bloom, cut.black);       // nothing glows on paper
+  finishShader.use();
+  bind(0, flat.texture);
+  bind(1, bloom[0].texture);
+  gl.uniform1i(finishShader.at('uImage'), 0);
+  gl.uniform1i(finishShader.at('uBloom'), 1);
+  gl.uniform2f(finishShader.at('uSize'), canvas.width, canvas.height);
+  gl.uniform1f(finishShader.at('uBlack'), cut.black ? 1 : 0);
+  gl.uniform1f(finishShader.at('uPaper'), paper ? 1 : 0);
+  gl.uniform1f(finishShader.at('uNight'), night);
+  gl.uniform1f(finishShader.at('uPunch'), cut.punch);
+  gl.uniform3fv(finishShader.at('uInk'), inks(1, 0, 0, 3));
+  fullScreen(null);
+}
+// The glow: ever smaller pictures of what is bright, added up again.
+function spread(flat, bloom, painted) {
   downShader.use();
   gl.uniform1i(downShader.at('uImage'), 0);
-  gl.uniform1f(downShader.at('uPaint'), cut.black ? 1 : 0);
+  gl.uniform1f(downShader.at('uPaint'), painted ? 1 : 0);
   let from = flat;
   bloom.forEach((level, i) => {
     bind(0, from.texture);
@@ -827,16 +952,6 @@ function finish(now, cut) {
     fullScreen(bloom[i-1]);
   }
   gl.disable(gl.BLEND);
-  finishShader.use();
-  bind(0, flat.texture);
-  bind(1, bloom[0].texture);
-  gl.uniform1i(finishShader.at('uImage'), 0);
-  gl.uniform1i(finishShader.at('uBloom'), 1);
-  gl.uniform2f(finishShader.at('uSize'), canvas.width, canvas.height);
-  gl.uniform1f(finishShader.at('uBlack'), cut.black ? 1 : 0);
-  gl.uniform1f(finishShader.at('uPunch'), cut.punch);
-  gl.uniform3fv(finishShader.at('uInk'), inks(1, 0, 0, 3));
-  fullScreen(null);
 }
 
 let lastFrame = 0, drawn = 0, wasBlack = false, inkPale = false;
@@ -857,9 +972,22 @@ function render(now) {
   pulse = lyrics.update(now, dt) || 0;
   power = .62+.30*pulse+(still ? 0 : .05*Math.sin(time*.9));
   const cut = lyrics.cut();
-  // The player's own writing changes its colour with the picture. The app shows that one frame
-  // later than this page shows the cut, so it is told one frame ahead.
-  const pale = lyrics.blackIn(pace.every*(pace.period || 16));
+  // The room turns dark or light slowly, and always the whole way before it turns again. The cuts rest
+  // meanwhile, and the turn counts for their limit. So even somebody who keeps pressing adds no flash.
+  const wanted = mode === 'dark' ? 1 : 0;
+  if (dusk === turning && turning !== wanted && lyrics.turnRoom(now, DUSK*1000)) turning = wanted;
+  lyrics.holdCuts(dusk !== wanted || turning !== wanted);
+  if (dusk !== turning) {
+    dusk += Math.sign(turning-dusk)*Math.min(Math.abs(turning-dusk), dt/DUSK);
+    night = easeInOut(dusk);
+    wake();
+  }
+  if (!cut.black && paper !== (turning === 0)) { paper = !paper; sketched = drawnPicture = -1; }
+  record?.setNight?.(night);
+  lyrics.setMode(night, paper);
+  // The player's own writing is dark on the white room and pale on the dark one. It takes a quarter of a
+  // second to turn, and starts so that it is half-way when the floor behind it is middle grey.
+  const pale = night > (turning ? .45 : .94);
   if (pale !== inkPale) { inkPale = pale; host?.postMessage(pale ? 'stage-ink:pale' : 'stage-ink:dark'); }
   if (cut.black !== wasBlack) {
     model.classList.toggle('cut', cut.black);
@@ -873,7 +1001,7 @@ function render(now) {
     const drawing = cut.index*1000+Math.floor(cut.picture/2);
     if (drawnPicture !== drawing) { takeOutline(now, true); drawnPicture = drawing; }
     if (room.lines && sketched !== drawing) { gl.disable(gl.BLEND); drawSketch(targets.sketch, cut); sketched = drawing; }
-    begin(targets.scene, !room.lines);
+    begin(targets.scene, !room.lines, false, paper ? [...PAPER, 1] : undefined);
     if (room.lines) showSketch();
     lyrics.paint(frontView, camera, true);
     drawRecord(cut);
@@ -1107,8 +1235,24 @@ host?.addEventListener('message', event => {
   else if (kind === 'face') { lyrics.setFace(body); wake(); }
   else if (kind === 'focus') { window.gallery.setFocus(Number(body)); wake(); }
   else if (kind === 'record') setRecord(body !== '0');
+  else if (kind === 'mode') setMode(body === 'other' ? mode === 'dark' ? 'light' : 'dark' : body);
 });
 if (!warming) host?.postMessage('stage-listening');
+// The app around this page shows a button for the two modes, and a wall in the same colour while the
+// player opens. So it hears which one it is, also from the page that only warms everything up.
+const tellMode = () => host?.postMessage('studio-mode:'+mode);
+function setMode(next, chosen=true) {
+  if (!isMode(next)) return;
+  if (chosen) try { localStorage.setItem(MODE_KEY, next); } catch {}
+  if (next !== mode) {
+    mode = next;
+    document.documentElement.dataset.mode = mode;
+    wake();
+  }
+  tellMode();
+}
+tellMode();
+darkWindows.addEventListener('change', () => { if (!chosenMode()) setMode(darkWindows.matches ? 'dark' : 'light', false); });
 window.addEventListener('studio-playing', event => {
   if (pace.playing !== event.detail) wake();
   pace.playing = event.detail;
@@ -1175,6 +1319,8 @@ window.gallery = {
   ready:() => Boolean(room && (!record || record.ready())),
   setArt(rect) { stage.art = rect; placeModel(); lyrics.resize?.(); },
   setFocus(value) { stage.focusTarget = value >= .5 ? 1 : 0; },
+  setMode,
+  mode:() => mode,
   // Tests drive the clock themselves.
   test,
   hold() { manual = true; document.getElementById('wall')?.remove(); },

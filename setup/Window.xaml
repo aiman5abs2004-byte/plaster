@@ -99,13 +99,18 @@
       </StackPanel>
 
       <!-- On the floor -->
-      <Grid x:Name="Floor" Margin="0,539,0,0" VerticalAlignment="Top" Height="84">
+      <Grid x:Name="Floor" Margin="0,532,0,0" VerticalAlignment="Top" Height="90">
         <CheckBox x:Name="Music" Style="{StaticResource Cut}" Margin="48,0,0,0" Width="320" AutomationProperties.Name="Apple Music">
           <StackPanel><TextBlock Text="Apple Music" FontWeight="Bold" FontSize="15"/><TextBlock x:Name="MusicSays" FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
         </CheckBox>
-        <CheckBox x:Name="Always" Style="{StaticResource Cut}" Margin="430,0,0,0" Width="300" AutomationProperties.Name="Keep the look after a restart">
-          <StackPanel><TextBlock Text="Keep the look after a restart" FontWeight="Bold" FontSize="15"/><TextBlock Text="A small helper starts with Windows. It uses about 40 MB of memory." FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
-        </CheckBox>
+        <StackPanel Margin="430,0,0,0" Width="300" HorizontalAlignment="Left">
+          <CheckBox x:Name="Always" Style="{StaticResource Cut}" AutomationProperties.Name="Keep the look after a restart">
+            <StackPanel><TextBlock Text="Keep the look after a restart" FontWeight="Bold" FontSize="15"/><TextBlock Text="A small helper starts with Windows (40 MB)." FontSize="12.5" Margin="0,2,0,0"/></StackPanel>
+          </CheckBox>
+          <CheckBox x:Name="Updates" Style="{StaticResource Cut}" Margin="0,7,0,0" AutomationProperties.Name="Update by itself">
+            <StackPanel><TextBlock Text="Update by itself" FontWeight="Bold" FontSize="15"/><TextBlock Text="Asks GitHub for a new version once a day." FontSize="12.5" Margin="0,2,0,0"/></StackPanel>
+          </CheckBox>
+        </StackPanel>
         <CheckBox x:Name="Spotify" Style="{StaticResource Cut}" Margin="818,0,0,0" Width="290" AutomationProperties.Name="Spotify">
           <StackPanel><TextBlock Text="Spotify" FontWeight="Bold" FontSize="15"/><TextBlock x:Name="SpotifySays" FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
         </CheckBox>

@@ -15,7 +15,7 @@ if (!$Zig) {
     try {
         $script = Join-Path $work 'build.cmd'
         $lines = '@echo off', "call `"$tools`" >nul || exit /b 1",
-            "cl /nologo /std:c++20 /O2 /EHsc /MT /utf-8 /LD /Zc:strictStrings- /wd4190 `"$source`" /Fe:`"$target`" /Fo:`"$work\\`" /link /NOIMPLIB /NOEXP ole32.lib oleaut32.lib user32.lib gdi32.lib"
+            "cl /nologo /std:c++20 /O2 /EHsc /MT /utf-8 /LD /Zc:strictStrings- /wd4190 `"$source`" /Fe:`"$target`" /Fo:`"$work\\`" /link /NOIMPLIB /NOEXP ole32.lib oleaut32.lib user32.lib gdi32.lib advapi32.lib"
         Set-Content -LiteralPath $script -Value $lines -Encoding Default
         & cmd.exe /d /c $script
         if ($LASTEXITCODE -ne 0) { throw "Native theme build failed with exit code $LASTEXITCODE." }
@@ -28,7 +28,7 @@ $compiler = (Resolve-Path -LiteralPath $Zig).Path
 $compilerArguments = @(
     'c++', '-target', 'x86_64-windows-gnu', '-shared', '-O2', '-g0', '-fms-extensions',
     '-Wno-dll-attribute-on-redeclaration', $source, '-o', $target, '-lole32', '-loleaut32',
-    '-luser32', '-lgdi32'
+    '-luser32', '-lgdi32', '-ladvapi32'
 )
 & $compiler @compilerArguments
 if ($LASTEXITCODE -ne 0) { throw "Native theme build failed with exit code $LASTEXITCODE." }

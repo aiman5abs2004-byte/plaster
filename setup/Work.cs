@@ -2,15 +2,17 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using Microsoft.Win32;
 
-class Choice { public bool Music, Spotify, Always; }
+class Choice { public bool Music, Spotify, Always, Updates = true; }
 
 static class Work
 {
@@ -20,37 +22,83 @@ static class Work
     // The setup carries the theme, the small copy that stays on the PC does not.
     static Stream Theme { get { return Assembly.GetExecutingAssembly().GetManifestResourceStream("theme.zip"); } }
     public static bool HasTheme { get { using (var theme = Theme) return theme != null; } }
+    // An old setup that somebody opens again must not undo what has come since.
+    static bool Brings { get { return HasTheme && Places.Compare(Places.Installed, Places.Version) <= 0; } }
 
     // `tell` hears how far it is, from 0 to 1.
-    public static void Install(Choice choice, Action<double> tell)
+    public static void Install(Choice choice, Action<double> tell) { Alone(() => Install(choice, tell, "", true)); }
+    // An update that comes by itself. Everything stays the way it was chosen, and the shortcuts the way they
+    // were left. The next helper gets the order that the one before it had.
+    public static void Renew(string order)
+    {
+        var since = Process.GetCurrentProcess().StartTime.AddSeconds(-1);
+        Alone(() =>
+        {
+            if (Places.Installed == null || Places.Compare(Places.Version, Places.Installed) <= 0) return;
+            Install(new Choice { Music = Places.HasMusic, Spotify = Places.HasSpotify, Updates = Places.UpdatesItself }, part => { }, order+" --since "+since.ToFileTimeUtc(), false);
+        });
+    }
+    static void Install(Choice choice, Action<double> tell, string order, bool shortcuts)
     {
         Tidy();
-        EndHelper();
-        if (HasTheme) Unpack(tell);
-        else if (!File.Exists(Places.In(Places.Helper))) throw new FileNotFoundException("Parts of the theme are missing. Please download the setup again and open it.");
-        Switch(@"native\off", choice.Music, "While this file is here, Apple Music keeps its own look.");
-        Switch(@"spotify\off", choice.Spotify, "While this file is here, Spotify keeps its own look.");
-
-        Directory.CreateDirectory(Places.Menu);
+        var fresh = new List<string>();
+        bool ended = false;
         string helper = Places.In(Places.Helper), panel = Places.In(Places.Panel);
-        Link(Path.Combine(Places.Menu, "Apple Music with Plaster.lnk"), choice.Music ? helper : null, "--music", "Opens Apple Music with the plaster look");
-        Link(Path.Combine(Places.Menu, "Spotify with Plaster.lnk"), choice.Spotify ? helper : null, "--spotify", "Opens Spotify with the plaster look");
-        Link(Path.Combine(Places.Menu, "Plaster.lnk"), panel, "", "Choose the apps again, or remove Plaster");
-        KeepAlways(choice.Always);
-        using (var entry = Registry.CurrentUser.CreateSubKey(Places.Entries+@"\"+Places.Name))
+        try
         {
-            entry.SetValue("DisplayName", "Plaster for Apple Music and Spotify");
-            entry.SetValue("DisplayVersion", Places.Version);
-            entry.SetValue("DisplayIcon", panel);
-            entry.SetValue("InstallLocation", Places.Home);
-            entry.SetValue("ModifyPath", "\""+panel+"\"");
-            entry.SetValue("UninstallString", "\""+panel+"\" --remove");
-            entry.SetValue("QuietUninstallString", "\""+panel+"\" --quiet --remove");
-            entry.SetValue("NoRepair", 1, RegistryValueKind.DWord);
-            entry.SetValue("EstimatedSize", (int)(Size(Places.Home)/1024), RegistryValueKind.DWord);
+            // Everything new is written beside the old files first. The helper only has to go for the moment in
+            // which they change places.
+            if (Brings) Unpack(fresh, tell);
+            else if (!File.Exists(helper)) throw new FileNotFoundException("Parts of the theme are missing. Please download the setup again and open it.");
+            ended = HelperRuns;
+            EndHelper();
+            Swap(fresh);
+            Switch(@"native\off", choice.Music, "While this file is here, Apple Music keeps its own look.");
+            Switch(@"spotify\off", choice.Spotify, "While this file is here, Spotify keeps its own look.");
+            KeepUpdated(choice.Updates);
+            Away(Places.In(@"update\tried.txt"));
+            StartHelper(order);
+            ended = false;
+            if (shortcuts)
+            {
+                Directory.CreateDirectory(Places.Menu);
+                Link(Path.Combine(Places.Menu, "Apple Music with Plaster.lnk"), choice.Music ? helper : null, "--music", "Opens Apple Music with the plaster look");
+                Link(Path.Combine(Places.Menu, "Spotify with Plaster.lnk"), choice.Spotify ? helper : null, "--spotify", "Opens Spotify with the plaster look");
+                Link(Path.Combine(Places.Menu, "Plaster.lnk"), panel, "", "Choose the apps again, or remove Plaster");
+                KeepAlways(choice.Always);
+            }
+            using (var entry = Registry.CurrentUser.CreateSubKey(Places.Entries+@"\"+Places.Name))
+            {
+                entry.SetValue("DisplayName", "Plaster for Apple Music and Spotify");
+                entry.SetValue("DisplayVersion", Places.Installed);
+                entry.SetValue("DisplayIcon", panel);
+                entry.SetValue("InstallLocation", Places.Home);
+                entry.SetValue("ModifyPath", "\""+panel+"\"");
+                entry.SetValue("UninstallString", "\""+panel+"\" --remove");
+                entry.SetValue("QuietUninstallString", "\""+panel+"\" --quiet --remove");
+                entry.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+                entry.SetValue("EstimatedSize", (int)(Size()/1024), RegistryValueKind.DWord);
+            }
         }
-        StartHelper("");
+        catch (Exception)
+        {
+            // Whatever went wrong: the look does not go away with it.
+            if (ended && File.Exists(helper)) try { StartHelper(order); } catch (Exception) { }
+            throw;
+        }
+        finally { foreach (string file in fresh) Away(file+".new"); }
         tell(1);
+    }
+    // The window and an update that comes by itself never work at the same time.
+    static void Alone(Action work)
+    {
+        using (var turn = new Mutex(false, @"Local\PlasterWork"+Copy))
+        {
+            bool mine;
+            try { mine = turn.WaitOne(120000); } catch (AbandonedMutexException) { mine = true; }
+            if (!mine) throw new TimeoutException("Plaster is busy at the moment. Please try again in a minute.");
+            try { work(); } finally { turn.ReleaseMutex(); }
+        }
     }
     // Starts with Windows, or not.
     public static void KeepAlways(bool on)
@@ -59,37 +107,82 @@ static class Work
         Link(Places.AutoStart, on ? Places.In(Places.Helper) : null, "", "Plaster look for Apple Music and Spotify");
         Away(Places.OldAutoStart);
     }
-    // Writes everything that is not there yet, or different.
-    static void Unpack(Action<double> tell)
+    // Looks for new versions by itself, or not.
+    public static void KeepUpdated(bool on)
+    {
+        Directory.CreateDirectory(Places.In("update"));
+        Switch(@"update\off", on, "While this file is here, Plaster does not look for new versions.");
+        if (!on) Away(Places.In(@"update\"+Places.Setup));
+    }
+    // Writes everything that is not there yet, or different, beside its place: "gallery.js.new". `fresh` gets
+    // the places. The version comes last, so an update that was cut off counts as not done.
+    static void Unpack(List<string> fresh, Action<double> tell)
     {
         Directory.CreateDirectory(Places.Home);
-        var before = Listed();
-        var now = new List<string>();
+        var names = new List<string>();
         using (var zip = new ZipArchive(Theme, ZipArchiveMode.Read))
         {
             long all = 1, done = 0;
             foreach (var entry in zip.Entries) all += entry.Length;
             foreach (var entry in zip.Entries)
             {
-                Put(entry);
-                now.Add(entry.FullName.Replace('/', '\\'));
-                tell((done += entry.Length)*.94/all);
+                string name = entry.FullName.Replace('/', '\\'), file = Path.GetFullPath(Places.In(name));
+                if (!file.StartsWith(Places.Home+@"\", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("A file wants to leave its folder: "+entry.FullName);
+                names.Add(name);
+                if (!Same(entry, file)) { fresh.Add(file); using (var from = entry.Open()) Write(file, from); }
+                tell((done += entry.Length)*.9/all);
             }
         }
-        // What an earlier version brought and this one no longer has.
-        foreach (string name in before) if (!now.Contains(name)) Away(Places.In(name));
-        File.WriteAllLines(Places.In("files.txt"), now.ToArray());
-        File.WriteAllText(Places.In("version.txt"), Places.Version);
+        // What an earlier version brought and this one no longer has: there is nothing new for it, so it only goes.
+        foreach (string name in Listed()) if (!names.Contains(name)) fresh.Add(Places.In(name));
+        foreach (string[] list in new[] { new[] { "files.txt", string.Join("\r\n", names.ToArray())+"\r\n" }, new[] { "version.txt", Places.Version } })
+        {
+            fresh.Add(Places.In(list[0]));
+            using (var text = new MemoryStream(Encoding.UTF8.GetBytes(list[1]))) Write(Places.In(list[0]), text);
+        }
+    }
+    static void Write(string file, Stream from)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(file));
+        using (var to = File.Create(file+".new")) { from.CopyTo(to); to.Flush(true); }      // on the disk before anything relies on it
+    }
+    // All of them or none: when one cannot change places, those before it go back.
+    static void Swap(List<string> files)
+    {
+        int at = 0;
+        try
+        {
+            for (; at < files.Count; at++)
+            {
+                string file = files[at];
+                Away(file+".old");
+                if (File.Exists(file)) Safely(() => File.Move(file, file+".old"));
+                if (File.Exists(file+".new")) Safely(() => File.Move(file+".new", file));
+            }
+        }
+        catch (Exception)
+        {
+            for (int back = at; back >= 0; back--)
+            {
+                string file = files[back];
+                bool old = File.Exists(file+".old");
+                try { if (old || back < at) Away(file); if (old) Safely(() => File.Move(file+".old", file)); } catch (Exception) { }
+            }
+            throw;
+        }
+        foreach (string file in files) Away(file+".old");
     }
 
-    public static void Remove(Action<double> tell)
+    public static void Remove(Action<double> tell) { Alone(() => RemoveAll(tell)); }
+    static void RemoveAll(Action<double> tell)
     {
         Tidy();
         EndHelper();        // that gives an open Spotify its own look back
         tell(.3);
-        foreach (string name in Listed()) Away(Places.In(name));
+        foreach (string name in Listed()) foreach (string kind in new[] { "", ".new", ".old" }) Away(Places.In(name)+kind);
         tell(.7);
-        foreach (string name in new[] { "files.txt", "version.txt", @"native\off", @"spotify\off", @"native\studio-helper.log", @"native\studio-helper.log.old", @"native\apple-music-native.log" }) Away(Places.In(name));
+        foreach (string name in new[] { "files.txt", "version.txt", @"native\off", @"spotify\off", @"native\studio-helper.log", @"native\studio-helper.log.old", @"native\apple-music-native.log", @"update\off", @"update\last.txt", @"update\tried.txt", @"update\"+Places.Setup }) Away(Places.In(name));
+        if (Directory.Exists(Places.In("update"))) foreach (string part in Directory.GetFiles(Places.In("update"), "*.part")) Away(part);
         foreach (string name in new[] { "Apple Music with Plaster.lnk", "Spotify with Plaster.lnk", "Plaster.lnk" }) Away(Path.Combine(Places.Menu, name));
         Away(Places.AutoStart);
         Empty(Places.Menu);
@@ -109,10 +202,12 @@ static class Work
 
     // ---- The helper ------------------------------------------------------------------------
     // It listens for these names, whichever folder it was started from.
+    static readonly string Stop = @"Local\StudioHelper"+Copy+"--stop";
+    static bool HelperRuns { get { EventWaitHandle its; if (!EventWaitHandle.TryOpenExisting(Stop, out its)) return false; its.Dispose(); return true; } }
     static void EndHelper()
     {
         EventWaitHandle please;
-        if (!EventWaitHandle.TryOpenExisting(@"Local\StudioHelper"+Copy+"--stop", out please)) return;
+        if (!EventWaitHandle.TryOpenExisting(Stop, out please)) return;
         using (please) please.Set();
         using (var turn = new Mutex(false, @"Local\AppleMusicStudioNativeTheme"+Copy))
         {
@@ -133,18 +228,8 @@ static class Work
     // ---- Files -----------------------------------------------------------------------------
     static string[] Listed() { try { return File.ReadAllLines(Places.In("files.txt")); } catch (Exception) { return new string[0]; } }
     static void Switch(string name, bool on, string text) { if (on) Away(Places.In(name)); else File.WriteAllText(Places.In(name), text+"\r\n"); }
-    static long Size(string folder) { long sum = 0; foreach (string file in Directory.GetFiles(folder, "*", SearchOption.AllDirectories)) sum += new FileInfo(file).Length; return sum; }
+    static long Size() { long sum = 0; foreach (string name in Listed()) { var file = new FileInfo(Places.In(name)); if (file.Exists) sum += file.Length; } return sum; }
 
-    static void Put(ZipArchiveEntry entry)
-    {
-        string to = Path.GetFullPath(Places.In(entry.FullName.Replace('/', '\\'))), fresh = to+".new";
-        if (!to.StartsWith(Places.Home+@"\", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("A file wants to leave its folder: "+entry.FullName);
-        Directory.CreateDirectory(Path.GetDirectoryName(to));
-        if (Same(entry, to)) return;
-        // Written beside it first, so a file is always whole: the old one or the new one.
-        using (var from = entry.Open()) using (var file = File.Create(fresh)) from.CopyTo(file);
-        Safely(() => { Away(to); File.Move(fresh, to); });
-    }
     static bool Same(ZipArchiveEntry entry, string file)
     {
         var there = new FileInfo(file);
@@ -170,7 +255,12 @@ static class Work
     static void Tidy()
     {
         foreach (string file in Directory.GetFiles(Path.GetTempPath(), "plaster-*.old"))
-            if (System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(file), "^plaster-[0-9a-f]{32}\\.old$")) try { File.Delete(file); } catch (Exception) { }
+            if (Regex.IsMatch(Path.GetFileName(file), "^plaster-[0-9a-f]{32}\\.old$")) try { File.Delete(file); } catch (Exception) { }
+    }
+    // One line in the log of the helper, which may not be there itself at that moment.
+    public static void Note(string text)
+    {
+        try { File.AppendAllText(Places.In(@"native\studio-helper.log"), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)+"  "+text+"\r\n"); } catch (Exception) { }
     }
     static void Away(string file)
     {

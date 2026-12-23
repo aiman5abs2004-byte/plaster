@@ -91,17 +91,25 @@ const low = make('div', { className:'low' }, make('div', { className:'title' }, 
   make('div', { className:'line' }, gone, line, left),
   make('div', { className:'row' }, make('div', { className:'loud' }, keys.volume, make('div', { className:'slab' }, level)), keys.more, make('div', { className:'keys' }, keys.shuffle, keys.back, keys.play, keys.next, keys.repeat), keys.lyrics));
 const focusKey = button('focus', 'Toggle focus mode', () => focus(!stage.focus), drawn(16, 16, '<path d="M1 5V1h4M11 1h4v4M15 11v4h-4M5 15H1v-4"/>'));
-const top = make('div', { className:'top' },
-  button('customize', 'Customize artwork', () => openStones(slate.inert), drawn(16, 14, '<path class="solid" d="M0 2H9V0h4v2h3v2h-3v2H9V4H0zM0 10h3V8h4v2h9v2H7v2H3v-2H0z"/>')),
+const modeKey = button('mode', 'Dark or light mode', () => say('stage-mode:other'), drawn(18, 18, '<path class="solid moon" d="M7.5,1.8A7.6,7.6 0 1 0 16.12,10.95A6.3,6.3 0 0 1 7.5,1.8Z"/><path class="solid sun" d="M5.3,9A3.7,3.7 0 1 1 12.7,9A3.7,3.7 0 1 1 5.3,9ZM14.9,10L17.9,10L17.9,8L14.9,8ZM12.46,13.88L14.59,16L16,14.59L13.88,12.46ZM8,14.9L8,17.9L10,17.9L10,14.9ZM4.12,12.46L2,14.59L3.41,16L5.54,13.88ZM3.1,8L0.1,8L0.1,10L3.1,10ZM5.54,4.12L3.41,2L2,3.41L4.12,5.54ZM10,3.1L10,0.1L8,0.1L8,3.1ZM13.88,5.54L16,3.41L14.59,2L12.46,4.12Z"/>'));
+const customizeKey = button('customize', 'Customize artwork', () => openStones(slate.inert), drawn(16, 14, '<path class="solid" d="M0 2H9V0h4v2h3v2h-3v2H9V4H0zM0 10h3V8h4v2h9v2H7v2H3v-2H0z"/>'));
+const top = make('div', { className:'top' }, modeKey, customizeKey,
   button('smaller', 'Leave full screen', () => fill(!document.fullscreenElement), drawn(16, 16, '<path class="in" d="M10 1v5h5M6 15v-5H1M10 6l5-5M6 10l-5 5"/><path class="out" d="M10 1h5v5M6 15H1v-5M15 1l-5 5M1 15l5-5"/>')),
   button('leave', 'Close', () => close(), drawn(16, 16, '<path d="M2 2l12 12M14 2L2 14"/>')));
+
+// The room's own page keeps the choice between dark and light (gallery.js) and says it at once. Before the
+// page is there the wall behind it already has to be the right one, so the same question is asked here.
+const isDark = () => { const kept = keep('studio-mode'); return kept === 'dark' || kept !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches; };
+function wear(dark) { stage.box.dataset.mode = dark ? 'dark' : 'light'; modeKey.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode'); }
+function write(ink) { stage.box.dataset.ink = ink; mark('ink', ink); }
 
 function hear(message) {
   if (!stage || typeof message !== 'string') return;
   const cut = message.indexOf(':'), kind = cut < 0 ? message : message.slice(0, cut), rest = cut < 0 ? '' : message.slice(cut+1);
   if (kind === 'stage-listening') { stage.listens = true; stage.told = stage.sheet = null; layout(); say('stage-lyrics:'+(lyricsOn ? 1 : 0)); tell(); }
   else if (kind === 'stage-ready') { stage.ready = true; say('stage-shown:1'); stage.box.classList.add('shown'); }
-  else if (kind === 'stage-ink') { stage.box.dataset.ink = rest; mark('ink', rest); }
+  else if (kind === 'stage-ink') write(rest);
+  else if (kind === 'studio-mode') { wear(rest === 'dark'); if (!stage.ready) write(rest === 'dark' ? 'pale' : 'dark'); }
   else if (kind === 'studio-format') { format = rest; if (!slate.inert) drawStones(); }
   else if (kind === 'studio-selected') { const [key, id] = rest.split(':'); if (key in chosen && chosen[key] !== id) { chosen[key] = id; if (!slate.inert) drawStones(); } }
   else if (kind === 'stage-unavailable') { close(); mark('plain', '1'); press('fullscreen-mode-button'); }      // no 3D here at all: then Spotify's own
@@ -109,12 +117,13 @@ function hear(message) {
 function build() {
   const ears = [], host = { say:data => { for (const ear of ears) ear({ data }); }, postMessage:m => setTimeout(hear, 0, m), addEventListener:(type, ear) => { if (type === 'message') ears.push(ear); } };
   const frame = make('iframe', { title:'Record', tabIndex:-1 }); frame.studioHost = host; frame.src = '/studio/gallery.html';
-  const box = make('div', { id:'studio-stage', tabIndex:-1, set:{ role:'dialog', 'aria-label':'Full screen player', 'data-ink':'dark' } }, frame, make('div', { className:'strip' }), make('div', { className:'corner' }), low, focusKey, top, slate);
+  const box = make('div', { id:'studio-stage', tabIndex:-1, set:{ role:'dialog', 'aria-label':'Full screen player' } }, frame, make('div', { className:'strip' }), make('div', { className:'corner' }), low, focusKey, top, slate);
   frame.addEventListener('load', () => {
     const page = frame.contentWindow; if (!page) return;
     page.addEventListener('pointerup', () => setTimeout(() => box.focus({ preventScroll:true }), 0)); page.addEventListener('pointerdown', () => openStones(false)); page.addEventListener('keydown', keyed);
   });
   stage = { box, frame, host, focus:false, get page() { return frame.contentWindow; } };
+  wear(isDark()); write(isDark() ? 'pale' : 'dark');
   document.body.append(box);
 }
 function open() {
@@ -174,7 +183,7 @@ function show() {
   set(title, 'textContent', item?.name || 'Not playing'); set(by, 'textContent', item ? [item.artists?.map(a => a.name).join(', '), item.album?.name].filter(Boolean).join(' — ') : ''); stage.box.toggleAttribute('data-explicit', Boolean(item?.isExplicit));
   for (const [name, id] of Object.entries(TWIN)) { const twin = bar(id); keys[name].disabled = !twin || twin.disabled || twin.getAttribute('aria-disabled') === 'true'; const hint = twin?.getAttribute('aria-label'); if (hint && keys[name].dataset.hint !== hint) { keys[name].dataset.hint = hint; keys[name].setAttribute('aria-label', hint); } }
   keys.lyrics.disabled = !stage.sheet?.timed; keys.lyrics.toggleAttribute('data-on', lyricsOn && Boolean(stage.sheet?.timed)); keys.shuffle.toggleAttribute('data-on', root.dataset.shuffle > 0); keys.repeat.toggleAttribute('data-on', root.dataset.repeat > 0);
-  line.disabled = !item || s.restrictions?.canSeek === false; focusKey.hidden = top.firstChild.hidden = !item; if (!item) { focus(false); openStones(false); }
+  line.disabled = !item || s.restrictions?.canSeek === false; focusKey.hidden = customizeKey.hidden = !item; if (!item) { focus(false); openStones(false); }
   beat();
 }
 line.addEventListener('input', () => { held = true; const s = player.getState(); drawTime(+line.value, s?.duration || 0); });

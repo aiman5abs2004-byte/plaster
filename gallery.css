@@ -14,7 +14,10 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: #0d0d0d; }
 #scene { opacity: 0; transition: opacity .7s cubic-bezier(.2,.7,.2,1); }
 #scene.ready { opacity: 1; }
 #scene.cut { visibility: hidden; }
-/* The player starts as the bare wall; the room opens behind it. */
+/* The player starts as the bare wall, white or dark; the room opens behind it. */
 #wall { position: fixed; inset: 0; background: #eeedea; pointer-events: none; transition: opacity .42s cubic-bezier(.3,.6,.3,1), visibility 0s .42s; }
+html[data-mode="dark"] #wall { background: #4c4a48; }
+/* Until the script has said which one it is, nothing is painted at all: the app has the same wall behind this page. */
+html:not([data-mode]), html:not([data-mode]) body, html:not([data-mode]) #wall { background: none; }
 .open #wall { opacity: 0; visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { #scene, #wall { transition: none; } }
