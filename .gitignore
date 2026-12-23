@@ -1,0 +1,12 @@
+# made by the build
+/PlasterSetup.exe
+/Studio Helper.exe
+/Studio Helper.exe.config
+/native/*.obj
+/native/*.lib
+/native/*.exp
+# written while the theme runs
+*.log
+*.log.old
+/native/off
+/spotify/off

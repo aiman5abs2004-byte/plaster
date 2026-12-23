@@ -1,0 +1,20 @@
+/* Both ship with the theme (SIL Open Font License, see fonts/). */
+@font-face { font-family: "Studio Slab"; src: url("fonts/Anton-Regular.ttf"); font-weight: 100 900; font-display: block; }
+@font-face { font-family: "Studio Block"; src: url("fonts/ArchivoBlack-Regular.ttf"); font-weight: 100 900; font-display: block; }
+/* Letters that the lyric typefaces lack come from heavy fonts that Windows has. */
+@font-face { font-family: "Rest Latin"; src: local("Segoe UI Black"), local("Segoe UI Bold"); font-weight: 100 900; }
+@font-face { font-family: "Rest Japanese"; src: local("Yu Gothic UI Bold"), local("Meiryo UI Bold"); font-weight: 100 900; }
+@font-face { font-family: "Rest Korean"; src: local("Malgun Gothic Bold"); font-weight: 100 900; }
+@font-face { font-family: "Rest Chinese"; src: local("Microsoft YaHei UI Bold"), local("Microsoft JhengHei UI Bold"); font-weight: 100 900; }
+@font-face { font-family: "Rest Indic"; src: local("Nirmala UI Bold"); font-weight: 100 900; }
+@font-face { font-family: "Rest Thai"; src: local("Leelawadee UI Bold"); font-weight: 100 900; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: #0d0d0d; }
+#stage, #scene { position: fixed; display: block; }
+#stage { inset: 0; width: 100%; height: 100%; }
+#scene { opacity: 0; transition: opacity .7s cubic-bezier(.2,.7,.2,1); }
+#scene.ready { opacity: 1; }
+#scene.cut { visibility: hidden; }
+/* The player starts as the bare wall; the room opens behind it. */
+#wall { position: fixed; inset: 0; background: #eeedea; pointer-events: none; transition: opacity .42s cubic-bezier(.3,.6,.3,1), visibility 0s .42s; }
+.open #wall { opacity: 0; visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { #scene, #wall { transition: none; } }

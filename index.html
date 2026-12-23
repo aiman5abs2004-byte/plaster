@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Apple Music Studio</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="scene.js"></script>
+  <script defer src="studio.js"></script>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <symbol id="music" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13M9 17c-4-2-8 1-6 4 2 2 6 0 6-3m12-3c-4-2-8 1-6 4 2 2 6 0 6-3M9 8l12-2"/></symbol>
+    <symbol id="home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10H3zM9 20v-6h6v6"/></symbol>
+    <symbol id="new" viewBox="0 0 24 24"><path d="M12 2c0 6 4 10 10 10-6 0-10 4-10 10 0-6-4-10-10-10 6 0 10-4 10-10Z"/></symbol>
+    <symbol id="radio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M8 7a6 6 0 0 0 0 10m8-10a6 6 0 0 1 0 10M5 4a10 10 0 0 0 0 16M19 4a10 10 0 0 1 0 16"/></symbol>
+    <symbol id="library" viewBox="0 0 24 24"><rect x="3" y="5" width="4" height="15" rx="1"/><rect x="9" y="5" width="4" height="15" rx="1"/><path d="m15 6 4-1 3 14-4 1z"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
+    <symbol id="signal" viewBox="0 0 24 24"><path d="m2 12 5-7h10l5 7-5 7H7zM6 12h3l2-4 2 8 2-4h3"/></symbol>
+  </svg>
+  <div class="shell">
+    <nav class="rail" aria-label="Music navigation">
+      <div class="brand" aria-label="Apple Music Studio"><svg><use href="#signal"/></svg></div>
+      <button type="button" data-page="Home" aria-current="page"><svg><use href="#home"/></svg>Home</button>
+      <button type="button" data-page="New"><svg><use href="#new"/></svg>New</button>
+      <button type="button" data-page="Radio"><svg><use href="#radio"/></svg>Radio</button>
+      <button type="button" data-page="Library"><svg><use href="#library"/></svg>Library</button>
+      <button type="button" data-page="Player"><svg><use href="#signal"/></svg>Player</button>
+    </nav>
+    <main>
+      <header class="heading">
+        <div><p class="eyebrow">APPLE MUSIC / STUDIO</p><h1 id="page-title">Signal deck</h1></div>
+        <div class="header-actions"><span id="connection" class="connection" role="status">Connecting</span>
+          <button id="open-app" class="pill" type="button">Apple Music <svg><use href="#arrow"/></svg></button></div>
+      </header>
+      <section id="deck" aria-label="Browse music categories">
+        <div class="deck-bar"><span>INDEX / BROADCAST SYSTEM</span><span id="deck-index" aria-live="polite">01 / 04</span></div>
+        <div id="deck-scroll" class="deck-scroll" tabindex="0" aria-label="Scroll categories. Use arrow keys to move between panels.">
+          <article class="deck-card" data-category="Home">
+            <div class="card-face">
+            <div class="card-object" aria-hidden="true"></div>
+            <span class="card-code">01 // PERSONAL SIGNAL</span>
+            <div class="card-copy"><h2>Home</h2><p>Recommendations and recently played.</p><button type="button" data-open="Home">OPEN HOME ↗</button></div>
+            <span class="card-stamp" aria-hidden="true">01</span>
+            </div>
+          </article>
+          <article class="deck-card" data-category="New">
+            <div class="card-face">
+            <div class="card-object" aria-hidden="true"></div>
+            <span class="card-code">02 // NEW TRANSMISSION</span>
+            <div class="card-copy"><h2>New</h2><p>Fresh releases, editorial picks, and charts.</p><button type="button" data-open="New">EXPLORE NEW ↗</button></div>
+            <span class="card-stamp" aria-hidden="true">02</span>
+            </div>
+          </article>
+          <article class="deck-card" data-category="Radio">
+            <div class="card-face">
+            <div class="card-object" aria-hidden="true"></div>
+            <span class="card-code">03 // ON AIR</span>
+            <div class="card-copy"><h2>Radio</h2><p>Live stations, shows, and artist radio.</p><button type="button" data-open="Radio">TUNE IN ↗</button></div>
+            <span class="card-stamp" aria-hidden="true">03</span>
+            </div>
+          </article>
+          <article class="deck-card" data-category="Library">
+            <div class="card-face">
+            <div class="card-object" aria-hidden="true"></div>
+            <span class="card-code">04 // LOCAL INDEX</span>
+            <div class="card-copy"><h2>Library</h2><p>Your saved music and playlists.</p><button type="button" data-open="Library">OPEN LIBRARY ↗</button></div>
+            <span class="card-stamp" aria-hidden="true">04</span>
+            </div>
+          </article>
+        </div>
+        <div class="deck-bar deck-footer"><button id="deck-prev" type="button" aria-label="Previous category">←</button><span>SCROLL TO SCAN</span><button id="deck-next" type="button" aria-label="Next category">→</button></div>
+      </section>
+      <div id="player" class="layout" hidden>
+        <section class="stage" aria-label="Interactive album artwork">
+          <div class="stage-head"><span class="eyebrow">01 / NOW PLAYING</span><button id="expand" class="pill icon" type="button" aria-label="Toggle fullscreen" title="Toggle fullscreen">⛶</button></div>
+          <div class="cover-slot">
+            <img id="cover" alt="Current album cover" hidden>
+            <svg id="cover-placeholder" aria-label="Album artwork unavailable" role="img"><use href="#music"/></svg>
+          </div>
+          <canvas id="scene" tabindex="0" aria-label="Album model. Drag or use the arrow keys to rotate. Scroll to zoom. Enter opens the CD case."></canvas>
+          <div id="render-error" role="status" hidden></div>
+          <div class="stage-foot"><span id="gesture">Drag to rotate · Scroll to zoom</span><button id="reset" class="pill icon" aria-label="Reset model view" title="Reset model view" type="button">↺</button></div>
+        </section>
+        <section class="side" aria-labelledby="side-title">
+          <div class="side-head"><p class="eyebrow" id="side-label">02 / LISTEN</p><h2 id="side-title">Lyrics</h2></div>
+          <div id="lyrics-view">
+            <div id="lyrics" class="lyrics"><p>Follow the music.</p><small>Load a timed .lrc file for the current track.</small></div>
+            <label class="pill load">Load lyrics <input id="lyric-file" type="file" accept=".lrc,text/plain"></label>
+          </div>
+        </section>
+        <footer class="transport">
+          <div class="track"><strong id="track">No track playing</strong><span id="artist">Start a song in Apple Music</span></div>
+          <div class="controls">
+            <div class="buttons"><button id="previous" type="button" aria-label="Previous track" disabled>◀◀</button><button id="toggle" class="play" type="button" aria-label="Play" disabled>▶</button><button id="next" type="button" aria-label="Next track" disabled>▶▶</button></div>
+            <div class="time"><span id="elapsed">0:00</span><input id="seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Playback position" disabled><span id="duration">0:00</span></div>
+          </div>
+          <div class="formats" role="group" aria-label="Artwork format">
+            <button type="button" data-format="cd" aria-pressed="false">CD</button>
+            <button type="button" data-format="vinyl" aria-pressed="true">Vinyl</button>
+            <button type="button" data-format="tape" aria-pressed="false">Tape</button>
+          </div>
+        </footer>
+      </div>
+      <div id="notice" role="status" hidden></div>
+    </main>
+  </div>
+</body>
+</html>
