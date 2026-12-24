@@ -36,6 +36,12 @@ using System; using System.Collections.Generic; using System.IO; using System.Ne
 public static class PretendedGitHub
 {
     public static string Answer = "", Asked = ""; public static byte[] Setup; public static int Status = 200, Missing;
+    // Looks into a file, as a virus scanner does, until the setup has come so far that another file is there or gone, and a little longer.
+    public static void Look(string file, string sign, bool there)
+    {
+        var look = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var other = new Thread(() => { for (int i = 0; i < 2000 && File.Exists(sign) != there; i++) Thread.Sleep(10); Thread.Sleep(600); look.Close(); }); other.IsBackground = true; other.Start();
+    }
     public static int Open()
     {
         var door = new TcpListener(IPAddress.Loopback, 0); door.Start();
@@ -177,10 +183,11 @@ if ($Part -eq 'trouble') {
     Check 'and the helper is back' (Answers); Check 'the log says why' ((Get-Content "$root\native\studio-helper.log") -match "version $([regex]::Escape($version)) did not go in")
     Run $Setup '--quiet','--update'; Check 'the next try works' ($code -eq 0 -and (Updated) -and !(Test-Path "$root\old-part.js") -and (Get-Item "$root\spotify\theme.css").Length -gt 1000)
 
-    '10 an old setup is opened again'
+    '10 an old setup is opened again, and a virus scanner looks at the shortcut'
     Set-Content $here '99.0.0'; [IO.File]::WriteAllText("$root\gallery.js", 'newer')
-    Run $Setup '--quiet','--spotify','--no-updates'
+    [PretendedGitHub]::Look("$menu\Plaster.lnk", "$root\native\off", $true); Run $Setup '--quiet','--spotify','--no-updates'
     Check 'it changes the choice, and nothing goes back' ($code -eq 0 -and (Test-Path "$root\native\off") -and (Test-Path "$root\update\off") -and [IO.File]::ReadAllText("$root\gallery.js") -eq 'newer' -and (Get-ItemProperty $key).DisplayVersion -eq '99.0.0')
+    [PretendedGitHub]::Look("$menu\Plaster.lnk", $here, $false)
 }
 
 if ($Part -ne 'install') { Run $Setup '--quiet','--remove'; Check 'removed, and nothing is left' ($code -eq 0 -and !(Test-Path $root) -and !(Test-Path $menu)) }

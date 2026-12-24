@@ -227,7 +227,7 @@ static class Work
 
     // ---- Files -----------------------------------------------------------------------------
     static string[] Listed() { try { return File.ReadAllLines(Places.In("files.txt")); } catch (Exception) { return new string[0]; } }
-    static void Switch(string name, bool on, string text) { if (on) Away(Places.In(name)); else File.WriteAllText(Places.In(name), text+"\r\n"); }
+    static void Switch(string name, bool on, string text) { if (on) Away(Places.In(name)); else Safely(() => File.WriteAllText(Places.In(name), text+"\r\n")); }
     static long Size() { long sum = 0; foreach (string name in Listed()) { var file = new FileInfo(Places.In(name)); if (file.Exists) sum += file.Length; } return sum; }
 
     static bool Same(ZipArchiveEntry entry, string file)
@@ -264,17 +264,20 @@ static class Work
     }
     static void Away(string file)
     {
-        if (!File.Exists(file)) return;
-        try { File.SetAttributes(file, FileAttributes.Normal); File.Delete(file); }
-        catch (Exception problem)
+        Safely(() =>
         {
-            if (!(problem is IOException || problem is UnauthorizedAccessException)) throw;
-            try { File.Move(file, Path.Combine(Path.GetTempPath(), "plaster-"+Guid.NewGuid().ToString("N")+".old")); }
-            catch (Exception) { File.Move(file, file+"."+Guid.NewGuid().ToString("N")+".old"); }
-        }
+            if (!File.Exists(file)) return;
+            try { File.SetAttributes(file, FileAttributes.Normal); File.Delete(file); }
+            catch (Exception problem)
+            {
+                if (!(problem is IOException || problem is UnauthorizedAccessException)) throw;
+                try { File.Move(file, Path.Combine(Path.GetTempPath(), "plaster-"+Guid.NewGuid().ToString("N")+".old")); }
+                catch (Exception) { File.Move(file, file+"."+Guid.NewGuid().ToString("N")+".old"); }
+            }
+        });
     }
     static void Empty(string folder) { try { if (Directory.Exists(folder)) { foreach (string old in Directory.GetFiles(folder, "*.old")) File.Delete(old); Directory.Delete(folder); } } catch (IOException) { } catch (UnauthorizedAccessException) { } }
-    // A virus scanner may look at a new file for a moment.
+    // A virus scanner may look at a new file for a moment. Then it can't be replaced, renamed or deleted.
     static void Safely(Action step)
     {
         for (int turn = 0; ; turn++)
@@ -310,7 +313,7 @@ static class Work
         link.SetDescription(text);
         link.SetWorkingDirectory(Places.Home);
         link.SetIconLocation(Places.In(Places.Panel), 0);
-        ((System.Runtime.InteropServices.ComTypes.IPersistFile)link).Save(file, true);
+        Safely(() => ((System.Runtime.InteropServices.ComTypes.IPersistFile)link).Save(file, true));
         Marshal.FinalReleaseComObject(link);
     }
 }
