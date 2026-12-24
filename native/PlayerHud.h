@@ -489,16 +489,19 @@ void BuildPlayModes(const Node& root) {
     }
 }
 
+// Moon and sun, drawn in a field of 18. The row of words has them cast in plaster.
+constexpr wchar_t MoonShape[] = L"M 7.5,1.8 A 7.6,7.6 0 1 0 16.12,10.95 A 6.3,6.3 0 0 1 7.5,1.8 Z";
+constexpr wchar_t SunShape[] = L"M 5.3,9 A 3.7,3.7 0 1 1 12.7,9 A 3.7,3.7 0 1 1 5.3,9 Z M 14.9,10 L 17.9,10 L 17.9,8 L 14.9,8 Z M 12.46,13.88 L 14.59,16 L 16,14.59 L 13.88,12.46 Z "
+    L"M 8,14.9 L 8,17.9 L 10,17.9 L 10,14.9 Z M 4.12,12.46 L 2,14.59 L 3.41,16 L 5.54,13.88 Z M 3.1,8 L 0.1,8 L 0.1,10 L 3.1,10 Z M 5.54,4.12 L 3.41,2 L 2,3.41 L 4.12,5.54 Z "
+    L"M 10,3.1 L 10,0.1 L 8,0.1 L 8,3.1 Z M 13.88,5.54 L 16,3.41 L 14.59,2 L 12.46,4.12 Z";
 // Left of the button for the finishes; the rest of its markup is the same for all these buttons.
 std::wstring ModeButtonMarkup() {
     return LR"(x:Name="StudioMode" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,6,138,0"
             AutomationProperties.Name="Dark or light mode" ToolTipService.ToolTip="Dark or light mode" ToolTipService.Placement="Left">)" + std::wstring(SlabButtonTemplate) +
             LR"(<Grid Width="18" Height="18"><Path x:Name="StudioSignMoon" Fill="#FF151617" Opacity="0"
-              Data="M 7.5,1.8 A 7.6,7.6 0 1 0 16.12,10.95 A 6.3,6.3 0 0 1 7.5,1.8 Z"/>
+              Data=")" + MoonShape + LR"("/>
             <Path x:Name="StudioSignSun" Fill="#FF151617" Opacity="0"
-              Data="M 5.3,9 A 3.7,3.7 0 1 1 12.7,9 A 3.7,3.7 0 1 1 5.3,9 Z M 14.9,10 L 17.9,10 L 17.9,8 L 14.9,8 Z M 12.46,13.88 L 14.59,16 L 16,14.59 L 13.88,12.46 Z M 8,14.9 L 8,17.9 L 10,17.9 L 10,14.9 Z
-                M 4.12,12.46 L 2,14.59 L 3.41,16 L 5.54,13.88 Z M 3.1,8 L 0.1,8 L 0.1,10 L 3.1,10 Z M 5.54,4.12 L 3.41,2 L 2,3.41 L 4.12,5.54 Z
-                M 10,3.1 L 10,0.1 L 8,0.1 L 8,3.1 Z M 13.88,5.54 L 16,3.41 L 14.59,2 L 12.46,4.12 Z"/></Grid></Button>)";
+              Data=")" + SunShape + LR"("/></Grid></Button>)";
 }
 
 void UpdateFullscreenHud(const Node* artwork) {

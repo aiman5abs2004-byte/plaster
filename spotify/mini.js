@@ -15,7 +15,7 @@ const remember = () => { try { localStorage.setItem('studio-mini', JSON.stringif
 // Its own page can't reach the theme's files, so it gets their text, and the colours and signs of the main window.
 let css = '', letters = null;
 fetch('/studio/spotify/mini.css?'+S.version).then(r => r.text()).then(text => { css = text; });
-const COLOURS = 'wall face tile ash ash-over ash-press dust concrete pale pale-dust hair block'.split(' '), SIGNS = 'play pause back next volume quiet mute lyrics queue more'.split(' ');
+const COLOURS = 'wall face tile ash ash-over ash-press on-ash dust unsung sheet sheet-row sheet-edge tint tint-soft tint-press track concrete pale pale-dust hair block'.split(' '), SIGNS = 'play pause back next volume quiet mute lyrics queue more'.split(' ');
 function dressed() {
   const now = getComputedStyle(root), stack = getComputedStyle(document.body).fontFamily, names = new Set(stack.split(',').map(n => n.trim().replace(/["']/g, ''))), faces = [];
   for (const sheet of document.styleSheets) { let rules; try { rules = sheet.cssRules; } catch { continue; } if (/xpui/.test(sheet.href || '')) for (const rule of rules) if (rule.type === 5 && names.has(rule.style.getPropertyValue('font-family').replace(/["']/g, ''))) faces.push(rule.cssText); }
@@ -44,20 +44,22 @@ const body = [make('div', { className:'drag' }), cover, names, three, small, pan
 
 // ---- The window ---------------------------------------------------------------------------------------------
 const TALL = 340, SMALL = 150, FULL = 632, WIDE = 350;
-let win = null, beats = 0, opening = false, ticking = 0;
+let win = null, clothes = null, beats = 0, opening = false, ticking = 0;
 const height = () => look.panel ? FULL : look.tall ? TALL : SMALL;
 async function open() {
   if (win || opening) return; opening = true;
   try { win = await window.documentPictureInPicture.requestWindow({ width:WIDE, height:height(), disallowReturnToOpener:true, preferInitialWindowPlacement:false }); }
   catch (problem) { opening = false; console.warn('mini player', problem); return; }
-  opening = false; const doc = win.document, sheet = doc.createElement('style');
-  sheet.textContent = dressed(); doc.title = 'Mini player'; doc.documentElement.lang = document.documentElement.lang; doc.head.append(sheet); doc.body.append(...body);
+  opening = false; const doc = win.document; clothes = doc.createElement('style');
+  clothes.textContent = dressed(); doc.title = 'Mini player'; doc.documentElement.lang = document.documentElement.lang; doc.head.append(clothes); doc.body.append(...body);
   win.addEventListener('resize', fit); win.addEventListener('keydown', keyed); win.addEventListener('pagehide', closed, { once:true }); win.addEventListener('message', heard);
   doc.addEventListener('pointerdown', event => { if (!loudness.hidden && !loudness.contains(event.target) && !keys.volume.contains(event.target)) loudness.hidden = true; if (menu && !menu.contains(event.target)) closeMenu(); }, true);
   doc.addEventListener('contextmenu', event => { event.preventDefault(); const one = event.target.closest?.('.song'); if (one?.item) openMenu(event, rowMenu(one.item)); else if (!event.target.closest?.('.panel, .menu')) openMenu(event, songMenu()); });
   mark('mini', '1'); drawn_ = ''; grow(); fit(); show(); loud(); drawPanel(); beats = 0; ticking = win.setInterval(beat, 250);
 }
 const close = () => { try { win?.close(); } catch {} };
+const turnMode = () => { if (win) S.cross(win.document, () => { clothes.textContent = dressed(); }); };
+S.turned.add(turnMode); undo.push(() => S.turned.delete(turnMode));
 function closed() { win?.clearInterval(ticking); dropRecord(); closeMenu(); loudness.hidden = true; win = null; mark('mini', ''); for (const part of body) part.remove(); }
 const home = () => { try { service('FocusMainWindowAPI').focusMainWindow(); } catch { window.focus(); } };
 // While the window is on its way to a new size, the size it still has says nothing.

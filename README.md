@@ -4,9 +4,11 @@ A new look for **Apple Music** and **Spotify** on Windows: white plaster walls, 
 
 ![The full-screen player: lyrics as cast letters, the record in the middle, crystals in the colours of the cover](docs/player.jpg)
 
-The room comes in white and in dark grey. The button with the moon or the sun, at the top right of the player, changes between them.
+Everything comes in white and in dark grey plaster: the pages, the menus, the mini player and the room. The moon or the sun changes all of it at once. It stands after SEARCH at the top of the pages, and at the top right of the player.
 
-![The same room in dark grey plaster](docs/player-dark.jpg)
+<img src="docs/pages-light.jpg" width="49%" alt="A page in white plaster, here with invented albums"> <img src="docs/pages-dark.jpg" width="49%" alt="The same page in dark grey plaster">
+
+![The room of the player in dark grey plaster](docs/player-dark.jpg)
 
 On the beat of the lyrics the picture cuts to a drawing of the room: ink on white paper in the light one, chalk on black in the dark one.
 
@@ -20,7 +22,7 @@ On the beat of the lyrics the picture cuts to a drawing of the room: ink on whit
 
 ![The setup with both apps chosen](docs/setup.jpg)
 
-It installs only for you, asks for no admin rights, and takes about 32 MB. To change your choice or to remove everything, open **Plaster** in the Start menu.
+It installs only for you, asks for no admin rights, and takes about 35 MB. To change your choice or to remove everything, open **Plaster** in the Start menu.
 
 **From version 1.1.0 on it [updates by itself](#updates).** Version 1.0.0 can't do that yet: download the new setup once and open it. Your choices stay.
 
@@ -42,7 +44,7 @@ It installs only for you, asks for no admin rights, and takes about 32 MB. To ch
 ## Good to know
 
 - **Full-screen player:** the button to the left of the playback buttons, in both apps.
-- **Light or dark:** the button with the moon or the sun at the top right of the full-screen player. Until you press it for the first time, the room follows the colour mode of Windows. Each app remembers its own choice.
+- **Light or dark:** the moon or the sun after SEARCH at the top of the pages, or at the top right of the full-screen player. Both change the whole app. Until you press one of them for the first time, the app follows the colour mode of Windows. Each app remembers its own choice.
 - **Customize artwork** in the full-screen player switches between CD, vinyl and tape, and changes the stone and the turntable. Drag to turn the record, double-click to look at it closely, click to open the CD case or the dust cover.
 - **Mini player:** click the cover in the bar at the bottom. Its **3D** button lets the record float on the desktop.
 - **Settings of Apple Music:** Ctrl + comma.

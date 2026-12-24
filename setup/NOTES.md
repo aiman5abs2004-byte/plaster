@@ -1,8 +1,8 @@
 **New in this version**
 
-- A dark room: the same walls in dark grey plaster. The button with the moon or the sun at the top right of the full-screen player changes between light and dark.
-- In the light room the drawings are now ink on white paper. In the dark room they stay chalk on black.
-- Plaster updates by itself. You can switch that off in its window.
+- The whole app now comes in white and in dark grey, not only the full-screen player: pages, menus, dialogs and the mini player. The moon or the sun after SEARCH, at the top of the pages, changes between them. The button in the player does the same.
+- The pages start in the mode that your player already has. Until you choose one, that is the colour mode of Windows.
+- Spotify: on the page of an artist without a picture the songs were white on white. Now they are easy to read, and so is the small writing on a chosen song.
 
 **You have version 1.0.0?** It can't update itself yet. Download the setup below once and open it. Your choices stay.
 

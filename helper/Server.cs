@@ -28,9 +28,14 @@ static class Server
     {
         var all = new HashSet<string> { "plaster/breaks.json", "fonts/ArchivoBlack-Regular.ttf", "fonts/Anton-Regular.ttf" };
         foreach (string size in new[] { "wide", "screen" }) { all.Add("plaster/"+size+"-tint.jpg"); for (int wall = 0; wall < 5; wall++) { all.Add("plaster/"+size+"-"+wall+".jpg"); all.Add("plaster/"+size+"-"+wall+"-small.jpg"); } }
-        foreach (string name in "page-break shelf-break bar cover".Split(' ')) all.Add("plaster/"+name+".png");
-        foreach (string word in "home new radio library playlists search".Split(' ')) { all.Add("plaster/word-"+word+".png"); all.Add("plaster/word-ash-"+word+".png"); }
-        foreach (string word in "recently-added artists albums songs".Split(' ')) { all.Add("plaster/shelf-"+word+".png"); all.Add("plaster/shelf-ash-"+word+".png"); }
+        all.Add("plaster/bar.png");
+        // The same pieces in white and in dark plaster. Only the sign for the other mode differs.
+        foreach (string plaster in new[] { "plaster/", "plaster/dark/" })
+        {
+            foreach (string name in "page-break shelf-break cover".Split(' ')) all.Add(plaster+name+".png");
+            foreach (string word in ("home new radio library playlists search "+(plaster.EndsWith("dark/") ? "sun" : "moon")).Split(' ')) { all.Add(plaster+"word-"+word+".png"); all.Add(plaster+"word-ash-"+word+".png"); }
+            foreach (string word in "recently-added artists albums songs".Split(' ')) { all.Add(plaster+"shelf-"+word+".png"); all.Add(plaster+"shelf-ash-"+word+".png"); }
+        }
         foreach (string name in "pp2 lp70 e12 cd tape chip".Split(' ')) all.Add("plaster/break-"+name+".bin");
         return all;
     }

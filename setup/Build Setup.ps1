@@ -41,7 +41,7 @@ try {
     $pages = 'gallery.html', 'gallery.css', 'gallery.js', 'gallery-lyrics.js', 'scene.js', 'fullscreen-artwork.html', 'fullscreen-artwork.css', 'fullscreen-artwork.js',
         'fullscreen-input.html', 'fullscreen-input.css', 'fullscreen-input.js', 'native\AppleMusicTheme.PlasterLight.dll'
     foreach ($name in $pages) { $files[$name] = Join-Path $root $name }
-    foreach ($folder in 'fonts', 'plaster', 'spotify') { Get-ChildItem -LiteralPath (Join-Path $root $folder) -File | Where-Object { $_.Extension } | ForEach-Object { $files["$folder\$($_.Name)"] = $_.FullName } }
+    foreach ($folder in 'fonts', 'plaster', 'plaster\dark', 'spotify') { Get-ChildItem -LiteralPath (Join-Path $root $folder) -File | Where-Object { $_.Extension } | ForEach-Object { $files["$folder\$($_.Name)"] = $_.FullName } }
     $theme = Join-Path $work 'theme.zip'
     $zip = [IO.Compression.ZipFile]::Open($theme, 'Create')
     try { foreach ($name in $files.Keys) { [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $files[$name], $name.Replace('\', '/'), 'Optimal') } } finally { $zip.Dispose() }

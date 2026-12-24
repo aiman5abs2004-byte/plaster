@@ -1,3 +1,31 @@
+// ---- White and dark plaster ----------------------------------------------------------
+// How the pages are painted right now. They are painted with a few shared brushes and take the
+// rest from the theme they ask for, so changing the mode is one step (see SwitchPages).
+struct PagePaint { const wchar_t* brush; Color light, dark; };
+constexpr PagePaint PagePaints[] = {
+    {PlasterWall, {255,238,237,234}, {255,76,74,72}}, {PlasterFace, {255,247,246,244}, {255,67,65,64}},
+    {AshInk, {255,21,22,23}, {255,242,241,238}}, {DustInk, {255,98,97,96}, {255,189,188,184}},      // dark: 7.8 and 4.7 to 1
+    {BlockInk, {255,242,241,238}, {255,21,22,23}}, {WallJoint, {255,21,22,23}, {255,38,37,35}},
+    {MenuFace, {255,247,246,244}, {255,43,43,44}}, {MenuEdge, {255,21,22,23}, {255,90,90,92}},
+    {PageTrack, {64,21,22,23}, {64,242,241,238}}, {MiniTrack, {66,21,22,23}, {66,242,241,238}}};
+struct PageMode { bool known = false, dark = false; };
+thread_local PageMode pageMode;
+void PaintPages(bool dark) {
+    pageMode = {true, dark};
+    for (const auto& paint : PagePaints) TintShared(paint.brush, dark ? paint.dark : paint.light);
+}
+bool PagesDark() {
+    if (!pageMode.known) PaintPages(DarkStage());
+    return pageMode.dark;
+}
+INT PagesTheme() { return PagesDark() ? ThemeDark : ThemeLight; }
+// The parts this theme adds. They are told their theme before the window gets them, so they load
+// the pictures of one mode only, whatever Windows is set to.
+HRESULT LoadOwn(const wchar_t* markup, InstanceHandle* part) {
+    const HRESULT hr = Load(markup, part);
+    return SUCCEEDED(hr) ? SetThemeOf(*part, PagesTheme()) : hr;
+}
+
 // ---- App-wide resources ------------------------------------------------------------
 // Apple's pages take their rounding and accent colours from named resources.
 HRESULT OpenAppResources(ComRef& dictionary) {
@@ -79,58 +107,86 @@ constexpr const wchar_t* OnAccentResources[] = {L"AccentButtonForeground", L"Acc
 // Whole pages, then what lies or opens on top of them.
 constexpr const wchar_t* WallResources[] = {L"ApplicationPageBackgroundThemeBrush", L"SettingsPageBackground",
     L"SolidBackgroundFillColorBaseBrush", L"SolidBackgroundFillColorSecondaryBrush"};
-constexpr const wchar_t* FaceResources[] = {L"ContentDialogBackground", L"CardBackgroundBrush", L"MenuFlyoutPresenterBackground",
-    L"FlyoutPresenterBackground", L"ToolTipBackgroundBrush", L"ComboBoxDropDownBackground", L"AutoSuggestBoxSuggestionsListBackground",
-    L"TextControlBackground", L"TextControlBackgroundPointerOver", L"TextControlBackgroundFocused"};
+constexpr const wchar_t* FaceResources[] = {L"ContentDialogBackground", L"MenuFlyoutPresenterBackground",
+    L"FlyoutPresenterBackground", L"ToolTipBackgroundBrush", L"ComboBoxDropDownBackground", L"AutoSuggestBoxSuggestionsListBackground"};
+constexpr const wchar_t* TileResources[] = {L"CardBackgroundBrush", L"TextControlBackground", L"TextControlBackgroundPointerOver",
+    L"TextControlBackgroundFocused"};
 constexpr const wchar_t* EdgeResources[] = {L"ContentDialogBorderBrush", L"MenuFlyoutPresenterBorderBrush", L"FlyoutBorderThemeBrush",
-    L"ToolTipBorderBrush", L"ComboBoxDropDownBorderBrush", L"AutoSuggestBoxSuggestionsListBorderBrush", L"TextControlBorderBrush",
-    L"TextControlBorderBrushPointerOver", L"TextControlBorderBrushFocused"};
+    L"ToolTipBorderBrush", L"ComboBoxDropDownBorderBrush", L"AutoSuggestBoxSuggestionsListBorderBrush"};
+constexpr const wchar_t* FieldResources[] = {L"TextControlBorderBrush", L"TextControlBorderBrushPointerOver", L"TextControlBorderBrushFocused"};
+// The veils on the rows of songs: every second one, under the pointer, chosen, and both. Apple's own are white in the dark
+// and would lift the wall towards the quiet writing on it. These are as strong as those on the white wall: 4.8 to 5.7 to 1.
+constexpr wchar_t DarkRows[] = LR"(<SolidColorBrush x:Key="AlternatingRowBackgroundBrush" Color="#08000000"/>
+    <Color x:Key="AlternatingRowBackgroundPointerOverColor">#15000000</Color><Color x:Key="AlternatingRowBackgroundSelectedColor">#1F000000</Color>
+    <Color x:Key="AlternatingRowBackgroundSelectedPointerOverColor">#2C000000</Color>)";
 
 // The quiet writing: artists, times, explanations. Apple's own is a little too faint on plaster.
 constexpr const wchar_t* QuietResources[] = {L"SecondaryTextBrush", L"TextFillColorSecondaryBrush", L"TextControlPlaceholderForeground",
     L"TextControlPlaceholderForegroundPointerOver", L"TextControlPlaceholderForegroundFocused"};
 
-struct Side { const wchar_t *key, *accent, *over, *pressed, *off, *onAccent, *wall, *face, *edge, *quiet; };
+// White pages, and what is dark beside them: the bar, menus over it, an artist's picture. In the dark
+// mode the third answers for both, because Apple opens the page of a light cover in its light theme
+// and the page must not be white for a moment before it is turned.
+struct Side { const wchar_t *accent, *over, *pressed, *off, *onAccent, *wall, *face, *edge, *quiet, *tile, *field; };
 constexpr Side Sides[] = {
-    {L"Light", L"#FF151617", L"#FF3B3C3D", L"#FF5C5D5E", L"#59151617", L"#FFF2F1EE", L"#FFEEEDEA", L"#FFF7F6F4", L"#FF151617", L"#ff626160"},
-    {L"Default", L"#FFF2F1EE", L"#FFFFFFFF", L"#FFC9C8C4", L"#59F2F1EE", L"#FF151617", L"#FF232324", L"#FF2B2B2C", L"#FF5A5A5C", L"#FFA9A8A4"}};
+    {L"#FF151617", L"#FF3B3C3D", L"#FF5C5D5E", L"#59151617", L"#FFF2F1EE", L"#FFEEEDEA", L"#FFF7F6F4", L"#FF151617", L"#ff626160", L"#FFF7F6F4", L"#FF151617"},
+    {L"#FFF2F1EE", L"#FFFFFFFF", L"#FFC9C8C4", L"#59F2F1EE", L"#FF151617", L"#FF232324", L"#FF2B2B2C", L"#FF5A5A5C", L"#FFA9A8A4", L"#FF2B2B2C", L"#FF5A5A5C"},
+    {L"#FFF2F1EE", L"#FFFFFFFF", L"#FFC9C8C4", L"#59F2F1EE", L"#FF151617", L"#FF4C4A48", L"#FF2B2B2C", L"#FF5A5A5C", L"#FFBDBCB8", L"#FF434140", L"#FFF2F1EE"}};
 
-void RestyleAppResources() {
-    thread_local bool done = false;
-    if (done) return;
-    done = true;
+using GetIndex = HRESULT (STDMETHODCALLTYPE*)(IUnknown*, IUnknown*, UINT*, boolean*);
+using SetIndex = HRESULT (STDMETHODCALLTYPE*)(IUnknown*, UINT, IUnknown*);
+// A last dictionary answers before Apple's own; a later one of ours takes the place of the one before.
+HRESULT PutAppResources(const std::wstring& markup, ComRef& dictionary, IUnknown* before = nullptr) {
     const GUID dictionaryId = {0x1b690975,0xa710,0x5783,{0xa6,0xe1,0x15,0x83,0x6f,0x61,0x86,0xc2}};
-    // A last dictionary answers before Apple's. What was looked up earlier is asked for
-    // again when the pages turn light, right after this.
+    ComRef app, merged;
+    HRESULT hr = OpenAppResources(app);
+    if (SUCCEEDED(hr)) hr = Slot<GetObject>(app.value, 8)(app.value, &merged.value);
+    if (SUCCEEDED(hr) && !dictionary.value) {
+        InstanceHandle loaded = 0;
+        hr = Load(markup.c_str(), &loaded);
+        if (SUCCEEDED(hr)) hr = GetInterface(loaded, dictionaryId, &dictionary.value);
+    }
+    UINT place = 0;
+    boolean found = false;
+    if (SUCCEEDED(hr) && before) Slot<GetIndex>(merged.value, 9)(merged.value, before, &place, &found);
+    if (SUCCEEDED(hr)) hr = found ? Slot<SetIndex>(merged.value, 10)(merged.value, place, dictionary.value) :
+        Slot<SetObject>(merged.value, 13)(merged.value, dictionary.value);
+    return hr;
+}
+
+// What was looked up earlier is asked for again when the theme of the pages changes, right after this.
+void RestyleAppResources() {
+    thread_local int used = -1;
+    thread_local ComRef kept[2];
+    const int dark = PagesDark();
+    if (used == dark) return;
     std::wstring markup = LR"(<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">)";
     for (const auto* name : CornerResources) markup += std::wstring(L"<CornerRadius x:Key=\"") + name + L"\">0</CornerRadius>";
     markup += L"<ResourceDictionary.ThemeDictionaries>";
-    for (const auto& side : Sides) {
+    for (const bool light : {true, false}) {
+        const auto& side = Sides[dark ? 2 : light ? 0 : 1];
         const auto add = [&](const wchar_t* name, const wchar_t* color) {
             markup += std::wstring(L"<SolidColorBrush x:Key=\"") + name + L"\" Color=\"" + color + L"\"/>";
         };
-        markup += std::wstring(L"<ResourceDictionary x:Key=\"") + side.key + L"\">";
+        markup += light ? L"<ResourceDictionary x:Key=\"Light\">" : L"<ResourceDictionary x:Key=\"Default\">";
         for (const auto* name : AccentResources)
             add(name, wcsstr(name, L"Disabled") ? side.off : wcsstr(name, L"Pressed") || wcsstr(name, L"Tertiary") ? side.pressed :
                 wcsstr(name, L"PointerOver") || wcsstr(name, L"Secondary") ? side.over : side.accent);
         for (const auto* name : OnAccentResources) add(name, side.onAccent);
         for (const auto* name : WallResources) add(name, side.wall);
         // The sheet under every page. On pages with a dark picture Apple's own stays.
-        if (!wcscmp(side.key, L"Light")) add(L"ContentAreaBackgroundBrush", side.wall);
+        if (dark || light) add(L"ContentAreaBackgroundBrush", side.wall);
         for (const auto* name : FaceResources) add(name, side.face);
+        for (const auto* name : TileResources) add(name, side.tile);
         for (const auto* name : EdgeResources) add(name, side.edge);
+        for (const auto* name : FieldResources) add(name, side.field);
         for (const auto* name : QuietResources) add(name, side.quiet);
+        if (dark) markup += DarkRows;
         markup += L"</ResourceDictionary>";
     }
     markup += L"</ResourceDictionary.ThemeDictionaries></ResourceDictionary>";
-    ComRef app, merged, extra;
-    InstanceHandle dictionary = 0;
-    HRESULT hr = OpenAppResources(app);
-    if (SUCCEEDED(hr)) hr = Load(markup.c_str(), &dictionary);
-    if (SUCCEEDED(hr)) hr = GetInterface(dictionary, dictionaryId, &extra.value);
-    if (SUCCEEDED(hr)) hr = Slot<GetObject>(app.value, 8)(app.value, &merged.value);
-    if (SUCCEEDED(hr)) hr = Slot<SetObject>(merged.value, 13)(merged.value, extra.value);
-    Log(L"plaster-resources", nullptr, hr);
+    Log(L"plaster-resources", nullptr, PutAppResources(markup, kept[dark], used < 0 ? nullptr : kept[used].value));
+    used = dark;
 }
 
 // The signs that close and resize the window are drawn by Windows, in white until told otherwise.
@@ -181,10 +237,10 @@ void TintCaption(UINT64 window) {
         LoadLibraryExW(L"dwmapi.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32), "DwmSetWindowAttribute"));
     if (!set || !window) return;
     const HWND frame = reinterpret_cast<HWND>(static_cast<UINT_PTR>(window));
-    const BOOL dark = FALSE;
-    const COLORREF face = RGB(238, 237, 234), ink = RGB(21, 22, 23);
+    const BOOL dark = PagesDark();
+    const COLORREF face = dark ? RGB(76, 74, 72) : RGB(238, 237, 234), ink = dark ? RGB(242, 241, 238) : RGB(21, 22, 23), edge = dark ? RGB(38, 37, 35) : ink;
     HRESULT hr = set(frame, 20, &dark, sizeof(dark));               // dark mode
-    for (const auto& part : {std::pair<DWORD, const COLORREF*>{34, &ink}, {35, &face}, {36, &ink}})      // edge, caption, writing
+    for (const auto& part : {std::pair<DWORD, const COLORREF*>{34, &edge}, {35, &face}, {36, &ink}})      // edge, caption, writing
         if (SUCCEEDED(hr)) hr = set(frame, part.first, part.second, sizeof(COLORREF));
     Log(L"caption-plaster", nullptr, hr);
 }
@@ -200,13 +256,13 @@ void InkWindowButtons(UINT64 window) {
     if (SUCCEEDED(hr)) hr = instance.As(windowId, appWindow);
     if (SUCCEEDED(hr)) hr = Slot<GetObject>(appWindow.value, 16)(appWindow.value, &rawBar.value);
     if (SUCCEEDED(hr)) hr = rawBar.As(barId, bar);
-    constexpr struct { UINT slot; Color color; } parts[] = {
-        {11, {255,21,22,23}}, {15, {255,21,22,23}}, {13, {30,21,22,23}},          // sign, sign and face under the pointer
-        {23, {255,21,22,23}}, {21, {60,21,22,23}}, {19, {255,130,129,127}}};       // pressed, window not in front
+    constexpr struct { UINT slot; Color light, dark; } parts[] = {
+        {11, {255,21,22,23}, {255,242,241,238}}, {15, {255,21,22,23}, {255,242,241,238}}, {13, {30,21,22,23}, {30,242,241,238}},      // sign, sign and face under the pointer
+        {23, {255,21,22,23}, {255,242,241,238}}, {21, {60,21,22,23}, {60,242,241,238}}, {19, {255,130,129,127}, {255,161,160,157}}};      // pressed, window not in front
     for (const auto& part : parts) {
         if (FAILED(hr)) break;
         ComRef color;
-        color.value = new (std::nothrow) ColorReference(part.color);
+        color.value = new (std::nothrow) ColorReference(PagesDark() ? part.dark : part.light);
         if (color.value) hr = Slot<SetObject>(bar.value, part.slot)(bar.value, color.value);
     }
     Log(L"window-buttons", nullptr, hr);
@@ -216,8 +272,8 @@ void InkWindowButtons(UINT64 window) {
 // One row of heavy words is both the navigation and the title of the page. Navigation
 // invokes Apple's existing items; the pages and playback stay Apple's own.
 struct XmbShell {
-    InstanceHandle root = 0, navigation = 0, host = 0, rail = 0;
-    InstanceHandle routes[5]{}, buttons[6]{};
+    InstanceHandle root = 0, navigation = 0, host = 0, row = 0, rail = 0;
+    InstanceHandle routes[5]{}, buttons[6]{}, mode = 0;
     unsigned selected = 0, inked = 99;     // the page that is open, and the word that shows it
     bool ready = false, searchPage = false, searchFocus = false;
     bool focusSettled = false;             // the first focus of all has found its place
@@ -552,6 +608,7 @@ void ConnectLibraryTiles(Node& node) {
     if (!parent || node.index > 4) return;
     node.embedded = true;
     if (node.index < 4) library.words[node.index] = node.id;
+    SetThemeResource(node, L"Foreground", node.index < 4 ? AshInk : DustInk);
     Log(L"library-word", &node, ConnectStudioClick(node.id, ClickLibraryPage, library.item, node.index == 4 ? 5 : node.index));
 }
 
@@ -612,11 +669,47 @@ void CALLBACK RouteLibrary(HWND, UINT, UINT_PTR routeTimer, DWORD) {
     if (SUCCEEDED(routed)) ExpandLibraryItem(false);
 }
 
-// The library is a list of four very large words, cast like the ones above them, with a
-// black joint below each. Under the pointer a word turns to ash.
+// ---- The cast pieces -----------------------------------------------------------------
+// Every large word is a picture of real letters, cast twice: in the plaster of the wall, and in
+// black ash for the page that is open. The pictures carry 22 points of wall all around, those of
+// the library twice as much. All of them exist in white and in dark plaster, under one name. They
+// lie in a dictionary with both, so they change together with the theme of the pages.
 struct CastWord { const wchar_t* label; const wchar_t* piece; int width; };     // the width of its picture
+constexpr CastWord RailWords[] = {{L"Home", L"home", 143}, {L"New", L"new", 121}, {L"Radio", L"radio", 152},
+    {L"Library", L"library", 193}, {L"Playlists", L"playlists", 222}, {L"Search", L"search", 182}};
 constexpr CastWord ShelfWords[] = {{L"Recently Added", L"recently-added", 857}, {L"Artists", L"artists", 449},
     {L"Albums", L"albums", 456}, {L"Songs", L"songs", 397}, {L"Back"}};
+constexpr CastWord ModeWord = {L"Dark or light mode", L"mode", 68};
+std::wstring PieceFile(std::wstring name, bool dark) {
+    // The sign shows where it leads: a moon on the white wall, a sun on the dark one.
+    if (const auto sign = name.find(ModeWord.piece); sign != name.npos) name.replace(sign, name.npos, dark ? L"sun" : L"moon");
+    return std::wstring(PIECES) + (dark ? L"dark/" : L"") + name + L".png";
+}
+bool LoadPieces() {
+    std::vector<std::wstring> names{L"page-break", L"shelf-break"};
+    const auto both = [&](const std::wstring& kind, const wchar_t* piece) { names.push_back(kind + piece); names.push_back(kind + L"ash-" + piece); };
+    for (const auto& word : RailWords) both(L"word-", word.piece);
+    for (const auto& word : ShelfWords) if (word.piece) both(L"shelf-", word.piece);
+    both(L"word-", ModeWord.piece);
+    std::wstring markup = LR"(<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"><ResourceDictionary.ThemeDictionaries>)";
+    for (const bool dark : {false, true}) {
+        markup += dark ? L"<ResourceDictionary x:Key=\"Default\">" : L"<ResourceDictionary x:Key=\"Light\">";
+        for (const auto& name : names) markup += L"<BitmapImage x:Key=\"Studio-" + name + L"\" UriSource=\"" + PieceFile(name, dark) + L"\"/>";
+        const std::wstring wall = dark ? L"4C4A48" : L"EEEDEA";
+        markup += L"<LinearGradientBrush x:Key=\"Studio-soft-edge\" StartPoint=\"0,0\" EndPoint=\"1,0\"><GradientStop Color=\"#00" + wall +
+            L"\"/><GradientStop Offset=\".8\" Color=\"#FF" + wall + L"\"/></LinearGradientBrush></ResourceDictionary>";
+    }
+    ComRef dictionary;
+    const HRESULT hr = PutAppResources(markup + L"</ResourceDictionary.ThemeDictionaries></ResourceDictionary>", dictionary);
+    Log(L"cast-pieces", nullptr, hr);
+    return SUCCEEDED(hr);
+}
+bool PiecesKept() { thread_local const bool kept = LoadPieces(); return kept; }
+// The source of a picture. Without the dictionary it is the file itself, in the plaster of this moment.
+std::wstring Piece(const std::wstring& name) { return PiecesKept() ? L"{ThemeResource Studio-" + name + L"}" : PieceFile(name, PagesDark()); }
+
+// The library is a list of four very large words, cast like the ones above them, with a
+// black joint below each. Under the pointer a word turns to ash.
 std::wstring LibraryMarkup() {
     std::wstring xaml = LR"(<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Name="StudioLibrary"
@@ -627,20 +720,20 @@ std::wstring LibraryMarkup() {
         const auto& word = ShelfWords[i];
         xaml += LR"(<Button x:Name="StudioLibraryDestination)" + std::to_wstring(i) + L"\" AutomationProperties.Name=\"" + word.label +
             L"\" Height=\"" + (word.piece ? L"116" : L"72") + LR"(" Padding="0" CornerRadius="0" HorizontalAlignment="Stretch"
-            BorderThickness="0" Background="Transparent" Foreground=")" +
-            (word.piece ? L"#FF151617" : L"#ff626160") + LR"("><Button.Template><ControlTemplate TargetType="Button">
+            BorderThickness="0" Background="Transparent"><Button.Template><ControlTemplate TargetType="Button">
               <Grid Background="Transparent">)";
         if (!word.piece) {
             xaml += LR"(
                 <VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates"><VisualState x:Name="Normal"/>
-                  <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Word.Foreground" Value="#FF151617"/></VisualState.Setters></VisualState>
-                  <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Word.Foreground" Value="#FF151617"/></VisualState.Setters></VisualState>
+                  <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Word.Foreground" Value="{ThemeResource AccentFillColorDefaultBrush}"/></VisualState.Setters></VisualState>
+                  <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Word.Foreground" Value="{ThemeResource AccentFillColorDefaultBrush}"/></VisualState.Setters></VisualState>
                 </VisualStateGroup></VisualStateManager.VisualStateGroups>)";
         } else {
             const std::wstring place = L"Width=\"" + std::to_wstring(word.width) + LR"(" Height="150" Margin="-44,-17" HorizontalAlignment="Left"
-                VerticalAlignment="Center" Stretch="Fill" Source=")" PIECES L"shelf-";
+                VerticalAlignment="Center" Stretch="Fill" Source=")";
             xaml += SoftStates(160, {{L"PointerOver", L"Ash", L"1"}, {L"PointerOver", L"Cast", L"0"}, {L"Pressed", L"Ash", L".8"}, {L"Pressed", L"Cast", L"0"}}) +
-                L"<Image x:Name=\"Cast\" " + place + word.piece + L".png\"/><Image x:Name=\"Ash\" Opacity=\"0\" " + place + L"ash-" + word.piece + L".png\"/>";
+                L"<Image x:Name=\"Cast\" " + place + Piece(std::wstring(L"shelf-") + word.piece) + L"\"/><Image x:Name=\"Ash\" Opacity=\"0\" " + place +
+                Piece(std::wstring(L"shelf-ash-") + word.piece) + L"\"/>";
         }
         xaml += LR"(<ContentPresenter x:Name="Word" Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
                   HorizontalAlignment="Left" VerticalAlignment="Center"/>
@@ -648,9 +741,13 @@ std::wstring LibraryMarkup() {
               L"\" FontSize=\"" + (word.piece ? L"84" : L"20") + L"\" Opacity=\"" + (word.piece ? L"0" : L"1") + L"\" Text=\"" + word.label + L"\"/></Button>";
     }
     // The joints between them lie over the pictures, so no shadow of a letter pales them.
-    xaml += L"</StackPanel><StackPanel IsHitTestVisible=\"False\"><Border Height=\"1\" Background=\"#FF151617\"/>";
-    for (const auto& word : ShelfWords) if (word.piece) xaml += L"<Border Height=\"1\" Margin=\"0,115,0,0\" Background=\"#FF151617\"/>";
+    xaml += L"</StackPanel><StackPanel IsHitTestVisible=\"False\"><Border x:Name=\"Joint\" Height=\"1\"/>";
+    for (const auto& word : ShelfWords) if (word.piece) xaml += std::wstring(L"<Border x:Name=\"Joint-") + word.piece + L"\" Height=\"1\" Margin=\"0,115,0,0\"/>";
     return xaml + L"</StackPanel></Grid></ScrollViewer></Grid>";
+}
+
+void PaintJoint(const Node& node) {
+    if (!wcsncmp(node.name, L"Joint", 5)) SetThemeResource(node, L"Background", WallJoint);
 }
 
 void UpdateLibraryPage() {
@@ -689,7 +786,7 @@ void UpdateLibraryPage() {
     }
     if (!header || !content || !sidebar || !library.item) return;
     library.sidebar = sidebar->id;
-    HRESULT hr = Load(LibraryMarkup().c_str(), &library.surface);
+    HRESULT hr = LoadOwn(LibraryMarkup().c_str(), &library.surface);
     if (SUCCEEDED(hr)) hr = AppendToPanel(content->id, library.surface);
     if (SUCCEEDED(hr)) hr = Load(LR"(<Button xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Name="StudioLibraryOpen"
@@ -706,14 +803,10 @@ void UpdateLibraryPage() {
 }
 
 // ---- The row of words ------------------------------------------------------------
-// Every word is a picture of real letters, cast twice: in the plaster of the wall, and in
-// black ash for the page that is open. The pictures carry 22 points of wall all around.
-constexpr CastWord RailWords[] = {{L"Home", L"home", 143}, {L"New", L"new", 121}, {L"Radio", L"radio", 152},
-    {L"Library", L"library", 193}, {L"Playlists", L"playlists", 222}, {L"Search", L"search", 182}};
+// The last piece in it is the sign for the other mode.
 constexpr int RailHeight = 68;
 constexpr double RailTop = 40., PageTop = RailTop + RailHeight, BarHeight = 72.;
 constexpr double PageStrip = 56.;      // Apple keeps this empty at the top of every page, for a title bar
-constexpr int RailWidth(unsigned index) { return RailWords[index].width - 4; }
 
 void InkRailWords() {
     xmb.inked = xmb.selected;
@@ -728,23 +821,29 @@ void InkRailWords() {
     }
 }
 
-// The pictures come from the theme's own local server. If it is not there, the same words
-// are written in type, so the app can always be used.
-void CALLBACK CheckPieces(HWND, UINT, UINT_PTR id, DWORD) {
-    const GUID imageId = {0x220d3d8d,0x66de,0x53a1,{0xa2,0x15,0xba,0x9c,0x16,0x55,0x65,0xab}};
+// Whether a picture has arrived. One that cannot be asked counts as here.
+constexpr GUID ImageInterface = {0x220d3d8d,0x66de,0x53a1,{0xa2,0x15,0xba,0x9c,0x16,0x55,0x65,0xab}};
+bool PieceHere(InstanceHandle root, const wchar_t* part) {
     const GUID bitmapId = {0x8424269d,0x9b82,0x534f,{0x8f,0xea,0xaf,0x5b,0x5e,0xf9,0x6b,0xf2}};
-    KillTimer(nullptr, id);
     ComRef image, source, bitmap;
     INT width = 0;
-    if (!FindPart(xmb.buttons[1], L"Cast", imageId, image) || FAILED(Slot<GetObject>(image.value, 6)(image.value, &source.value)) ||
-        FAILED(source.As(bitmapId, bitmap)) || FAILED(Slot<HRESULT (STDMETHODCALLTYPE*)(IUnknown*, INT*)>(bitmap.value, 6)(bitmap.value, &width)) || width) return;
-    Log(L"cast-words-missing", Find(xmb.rail), E_FAIL);
-    const auto show = [](InstanceHandle root, const wchar_t* name) {
+    return !FindPart(root, part, ImageInterface, image) || FAILED(Slot<GetObject>(image.value, 6)(image.value, &source.value)) ||
+        FAILED(source.As(bitmapId, bitmap)) || FAILED(Slot<HRESULT (STDMETHODCALLTYPE*)(IUnknown*, INT*)>(bitmap.value, 6)(bitmap.value, &width)) || width;
+}
+// The pictures come from the theme's own local server. If it is not there, the same words
+// are written in type, so the app can always be used.
+thread_local bool piecesMissing = false;
+void CALLBACK CheckPieces(HWND, UINT, UINT_PTR id, DWORD) {
+    KillTimer(nullptr, id);
+    const bool missing = piecesMissing = !PieceHere(xmb.buttons[1], L"Cast");
+    if (missing) Log(L"cast-words-missing", Find(xmb.rail), E_FAIL);
+    const auto show = [&](InstanceHandle root, const wchar_t* name) {
         ComRef text;
-        if (FindPart(root, name, ElementInterface, text)) Slot<PutDouble>(text.value, SlotOpacity)(text.value, 1.);
+        if (FindPart(root, name, ElementInterface, text)) Slot<PutDouble>(text.value, SlotOpacity)(text.value, missing ? 1. : 0.);
     };
     for (const auto button : xmb.buttons) show(button, L"Plain");
     for (const auto* name : {L"Plain0", L"Plain1", L"Plain2", L"Plain3"}) show(library.surface, name);
+    show(xmb.mode, L"Plain");
 }
 
 void RefreshXmbSelection() { InkRailWords(); }
@@ -987,38 +1086,174 @@ void PrewarmPlayer(InstanceHandle host) {
 void AddWall(InstanceHandle host) {
     const std::wstring markup = std::wstring(LR"(<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Name="StudioWall" IsHitTestVisible="False"
-        Grid.RowSpan="16" Grid.ColumnSpan="16" Background="#FFEEEDEA">
-        <Image x:Name="PageBreak" MaxWidth="900" Margin="944,0,44,0" Stretch="Uniform" HorizontalAlignment="Right" VerticalAlignment="Top"
-          AutomationProperties.AccessibilityView="Raw" Source=")") + PIECES L"page-break.png\">" + SoftFade(L"Image", 320) + LR"(</Image>
+        Grid.RowSpan="16" Grid.ColumnSpan="16">
+        <Image x:Name="PageBreak" MaxWidth="900" Margin="1024,0,44,0" Stretch="Uniform" HorizontalAlignment="Right" VerticalAlignment="Top"
+          AutomationProperties.AccessibilityView="Raw" Source=")") + Piece(L"page-break") + L"\">" + SoftFade(L"Image", 320) + LR"(</Image>
         <Image x:Name="ShelfBreak" MaxWidth="1200" Margin="940,40,0,72" Stretch="Uniform" HorizontalAlignment="Right" VerticalAlignment="Center"
-          Opacity="0" AutomationProperties.AccessibilityView="Raw" Source=")" PIECES L"shelf-break.png\">" + SoftFade(L"Image", 320) + L"</Image></Grid>";
-    HRESULT hr = Load(markup.c_str(), &wall);
+          Opacity="0" AutomationProperties.AccessibilityView="Raw" Source=")" + Piece(L"shelf-break") + L"\">" + SoftFade(L"Image", 320) + L"</Image></Grid>";
+    HRESULT hr = LoadOwn(markup.c_str(), &wall);
+    if (SUCCEEDED(hr)) hr = PutBrush(wall, L"Background", SharedObject(PlasterWall));
     if (SUCCEEDED(hr)) hr = AppendToPanel(host, wall, true);
     Log(L"plaster-wall", Find(host), hr);
 }
 
-std::wstring RailButtonMarkup(unsigned index) {
-    const auto& word = RailWords[index];
+// One piece of the row. `plain` is shown in its place when the pictures are missing.
+std::wstring RailButtonMarkup(const CastWord& word, const std::wstring& attributes, const std::wstring& plain) {
     const std::wstring place = L"Width=\"" + std::to_wstring(word.width) + L"\" Height=\"" + std::to_wstring(RailHeight) +
-        LR"(" Margin="-2,0" Stretch="Fill" AutomationProperties.AccessibilityView="Raw" Source=")" PIECES L"word-";
-    const std::wstring fade = SoftFade(L"Image", 180) + L"</Image>";
+        LR"(" Margin="-2,0" Stretch="Fill" AutomationProperties.AccessibilityView="Raw" Source=")";
+    const std::wstring fade = SoftFade(L"Image", 180) + L"</Image>", cast = Piece(std::wstring(L"word-") + word.piece), ash = Piece(std::wstring(L"word-ash-") + word.piece);
     return LR"(<Button xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Name="StudioXmbCategory" Padding="0" CornerRadius="0"
-      BorderThickness="0" Foreground="#ff626160" Background="Transparent" AutomationProperties.Name=")" + std::wstring(word.label) +
-      L"\" Width=\"" + std::to_wstring(RailWidth(index)) + L"\" Height=\"" + std::to_wstring(RailHeight) + LR"("><Button.Template><ControlTemplate TargetType="Button">
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Padding="0" CornerRadius="0"
+      BorderThickness="0" Background="Transparent" )" + attributes + L" AutomationProperties.Name=\"" + word.label +
+      L"\" Width=\"" + std::to_wstring(word.width - 4) + L"\" Height=\"" + std::to_wstring(RailHeight) + LR"("><Button.Template><ControlTemplate TargetType="Button">
           <Grid Background="Transparent">
             )" + SoftStates(180, {{L"PointerOver", L"Shade", L".34"}, {L"Pressed", L"Shade", L".7"}}) + LR"(
             <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
               HorizontalAlignment="Center" VerticalAlignment="Center"/>
-            <Image x:Name="Shade" Opacity="0" )" + place + L"ash-" + word.piece + LR"(.png"/>
+            <Image x:Name="Shade" Opacity="0" )" + place + ash + LR"("/>
           </Grid></ControlTemplate></Button.Template>
-          <Grid><Image x:Name="Cast" )" + place + word.piece + L".png\">" + fade + L"<Image x:Name=\"Ash\" Opacity=\"0\" " + place + L"ash-" + word.piece + L".png\">" + fade +
-          LR"(<TextBlock x:Name="Plain" Opacity="0" HorizontalAlignment="Center" VerticalAlignment="Center" TextLineBounds="Tight" FontSize="33" FontFamily=")" +
-          BlockFont + L"\" Text=\"" + word.label + L"\"/></Grid></Button>";
+          <Grid><Image x:Name="Cast" )" + place + cast + L"\">" + fade + L"<Image x:Name=\"Ash\" Opacity=\"0\" " + place + ash + L"\">" + fade + plain + L"</Grid></Button>";
+}
+std::wstring RailWordMarkup(const CastWord& word) {
+    return RailButtonMarkup(word, L"x:Name=\"StudioXmbCategory\"",
+        LR"(<TextBlock x:Name="Plain" Opacity="0" HorizontalAlignment="Center" VerticalAlignment="Center" TextLineBounds="Tight" FontSize="33" FontFamily=")" +
+        std::wstring(BlockFont) + L"\" Text=\"" + word.label + L"\"/>");
+}
+std::wstring ModeWordMarkup() {
+    const auto sign = [](const wchar_t* name, const wchar_t* shape) {
+        return std::wstring(L"<Path x:Name=\"") + name + L"\" Fill=\"{ThemeResource AccentFillColorDefaultBrush}\" Data=\"" + shape + L"\"/>";
+    };
+    return RailButtonMarkup(ModeWord, LR"(x:Name="StudioXmbMode" Grid.Column="1" ToolTipService.ToolTip="Dark or light mode")",
+        L"<Grid x:Name=\"Plain\" Opacity=\"0\" Width=\"18\" Height=\"18\">" + sign(L"Moon", MoonShape) + sign(L"Sun", SunShape) + L"</Grid>");
+}
+// The sign itself comes with the theme of the pages. This is for who cannot see it, or gets the plain one.
+void NameModeWord() {
+    for (const auto& [name, seen] : {std::pair<const wchar_t*, bool>{L"Moon", !PagesDark()}, {L"Sun", PagesDark()}})
+        if (ComRef sign; FindPart(xmb.mode, name, ElementInterface, sign)) Slot<PutDouble>(sign.value, SlotOpacity)(sign.value, seen ? 1. : 0.);
+    if (const auto* button = Find(xmb.mode))
+        Log(L"mode-word", button, SetLiteral(*button, L"AutomationProperties.Name", L"String", PagesDark() ? L"Switch to light mode" : L"Switch to dark mode"));
 }
 
+// ---- From white to dark and back -------------------------------------------------------
+// A picture of the window is laid over it, everything beneath changes in one go, and when the
+// words have arrived in the other plaster the picture fades. One turn ends before the next one
+// begins, however often somebody presses: white and dark in quick turns would be a flash.
+enum class TurnStep { Rest, Wait, Take, Settle, Fade };
+struct PageTurn {
+    TurnStep step = TurnStep::Rest;
+    InstanceHandle sheet = 0;              // shows the picture
+    ComRef picture, taking;
+    UINT_PTR timer = 0;
+    ULONGLONG since = 0;
+    unsigned wait = 0, changes = 0;
+};
+thread_local PageTurn turn;
+constexpr unsigned TurnFade = 300, TurnRest = 420;
+void SwitchPages();
+bool PictureBehind();
+
+// The part of the window that holds everything, the arrow back included.
+InstanceHandle TurnHost() {
+    const Node* shelf = Find(library.surface);
+    for (const Node* part = shelf; part; part = Find(part->parent)) if (!wcscmp(part->name, L"RootGrid")) return part->id;
+    return shelf ? shelf->parent : 0;
+}
+// Apple paints the picture behind an artist's page in a way no photograph gets, so that page changes
+// at once. So does everything when Windows' animations are off.
+bool TakePicture() {
+    const GUID pictureId = {0xcf10407d,0xfa8b,0x57a3,{0x95,0x74,0x71,0x05,0x29,0xae,0x0b,0x04}};
+    ComRef element, instance;
+    turn.picture = {};
+    turn.taking = {};
+    if (!ThemeMotionEnabled() || !xmb.ready || PictureBehind() || FAILED(GetInterface(TurnHost(), ElementInterface, &element.value)) ||
+        FAILED(CreateXamlObject(L"Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap", instance)) || FAILED(instance.As(pictureId, turn.picture))) return false;
+    using Render = HRESULT (STDMETHODCALLTYPE*)(IUnknown*, IUnknown*, IUnknown**);
+    return SUCCEEDED(Slot<Render>(turn.picture.value, 8)(turn.picture.value, element.value, &turn.taking.value)) && turn.taking.value;
+}
+// 0 while it is being taken, 1 when it is there; everything else is a failure.
+INT PictureState() {
+    const GUID infoId = {0x00000036,0,0,{0xc0,0,0,0,0,0,0,0x46}};
+    ComRef info;
+    INT state = 3;
+    if (SUCCEEDED(turn.taking.As(infoId, info))) Slot<HRESULT (STDMETHODCALLTYPE*)(IUnknown*, INT*)>(info.value, 7)(info.value, &state);
+    return state;
+}
+void ShowPicture(bool show) {
+    const GUID sourceId = {0x6c2038f6,0xd6d5,0x55e9,{0x9b,0x9e,0x08,0x2f,0x12,0xdb,0xff,0x60}};
+    ComRef image, element, source;
+    if (show && FAILED(GetInterface(turn.sheet, ImageInterface, &image.value))) {
+        HRESULT hr = Load(LR"(<Image xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+            x:Name="StudioTurn" Grid.RowSpan="16" Grid.ColumnSpan="16" Canvas.ZIndex="200" Stretch="Fill" IsHitTestVisible="False" Visibility="Collapsed"
+            AutomationProperties.AccessibilityView="Raw"/>)", &turn.sheet);
+        if (SUCCEEDED(hr)) hr = AppendToPanel(TurnHost(), turn.sheet);
+        if (FAILED(hr)) Log(L"turn-sheet", nullptr, hr);
+    }
+    if (show) turn.picture.As(sourceId, source);
+    if ((image.value || SUCCEEDED(GetInterface(turn.sheet, ImageInterface, &image.value))) && SUCCEEDED(image.As(ElementInterface, element))) {
+        Slot<SetObject>(element.value, SlotOpacityTransition)(element.value, nullptr);
+        Slot<PutDouble>(element.value, SlotOpacity)(element.value, 1.);
+        Slot<SetObject>(image.value, 7)(image.value, source.value);
+        Slot<PutInt>(element.value, SlotVisibility)(element.value, show ? 0 : 1);
+    }
+    if (show) return;
+    turn.picture = {};
+    turn.taking = {};
+}
+bool PiecesHere() {
+    if (piecesMissing) return true;      // the words are written in type, there is nothing to wait for
+    for (unsigned i = 0; i < ARRAYSIZE(xmb.buttons); ++i) if (!PieceHere(xmb.buttons[i], i == xmb.selected ? L"Ash" : L"Cast")) return false;
+    return PieceHere(xmb.mode, L"Cast") && PieceHere(wall, library.visible ? L"ShelfBreak" : L"PageBreak");
+}
+void CALLBACK FollowTurn(HWND, UINT, UINT_PTR id, DWORD) {
+    const auto now = GetTickCount64();
+    const auto waited = now - turn.since;
+    const auto next = [&](TurnStep step) { turn.step = step; turn.since = now; };
+    if (turn.step == TurnStep::Wait) {
+        if (waited < turn.wait) return;
+        if (DarkStage() != PagesDark()) {
+            if (TakePicture()) { next(TurnStep::Take); return; }
+            SwitchPages();
+        }
+        next(TurnStep::Fade);
+    } else if (turn.step == TurnStep::Take) {
+        const INT state = PictureState();
+        if (!state && waited < 500) return;
+        if (state == 1) ShowPicture(true);
+        else Log(L"turn-without-picture", nullptr, S_FALSE);
+        SwitchPages();
+        turn.changes = treeChanges;
+        next(TurnStep::Settle);
+    } else if (turn.step == TurnStep::Settle) {
+        if (waited < 900 && (waited < 40 || styledUpTo < turn.changes || !PiecesHere())) return;
+        ComRef sheet, fade;
+        if (SUCCEEDED(GetInterface(turn.sheet, ElementInterface, &sheet.value))) {
+            CreateMotionTransition(L"Microsoft.UI.Xaml.ScalarTransition", TurnFade*Milliseconds, fade);
+            Slot<SetObject>(sheet.value, SlotOpacityTransition)(sheet.value, fade.value);
+            Slot<PutDouble>(sheet.value, SlotOpacity)(sheet.value, 0.);
+        }
+        Log(L"turn-settled", nullptr, static_cast<HRESULT>(waited));
+        next(TurnStep::Fade);
+    } else if (waited >= TurnRest) {
+        ShowPicture(false);
+        KillTimer(nullptr, id);
+        turn.timer = 0;
+        turn.step = TurnStep::Rest;
+        if (DarkStage() != PagesDark()) TurnPages(0);
+    }
+}
+// The mode has changed: the pages follow, at once or after a while.
+void TurnPages(unsigned wait) {
+    if (turn.step != TurnStep::Rest) return;      // looks again when it is over
+    turn.wait = wait;
+    turn.since = GetTickCount64();
+    turn.step = TurnStep::Wait;
+    turn.timer = SetTimer(nullptr, 0, 10, FollowTurn);
+    if (!turn.timer) { turn.step = TurnStep::Rest; SwitchPages(); }
+}
+void PressModeWord(InstanceHandle, unsigned) { ChooseMode(!DarkStage(), false); }
+
 void UpdateXmbShell() {
-    if (xmb.root && !Find(xmb.root)) xmb = {};
+    if (xmb.root && !Find(xmb.root)) { xmb = {}; turn.sheet = 0; }
     if (xmb.ready) {
         bool searchPage = false;
         for (const auto& node : nodes) if (node.id && !wcscmp(node.type, L"AMP.UI.Views.SearchPage")) { searchPage = true; break; }
@@ -1062,18 +1297,24 @@ void UpdateXmbShell() {
     xmb.root = root->id;
     xmb.host = host->id;
     // Build before changing the native layout, so a parse failure leaves the
-    // normal navigation available. A horizontal scroller handles small windows.
+    // normal navigation available. A horizontal scroller handles small windows: there the sign for
+    // the other mode stays in sight, and the words go out softly beside it.
     HRESULT hr = S_OK;
     if (!xmb.rail) {
-        wchar_t markup[900];
-        swprintf(markup, ARRAYSIZE(markup), LR"(<ScrollViewer xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-          xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Name="StudioXmbRail" Grid.RowSpan="16" Grid.ColumnSpan="16"
-          VerticalAlignment="Top" HorizontalAlignment="Left" Height="%d" Margin="20,%.0f,40,0" HorizontalScrollBarVisibility="Hidden"
-          VerticalScrollBarVisibility="Disabled" HorizontalScrollMode="Enabled" VerticalScrollMode="Disabled"
-          Background="Transparent" XYFocusKeyboardNavigation="Enabled"/>)", RailHeight, RailTop);
-        hr = Load(markup, &xmb.rail);
-        if (SUCCEEDED(hr)) hr = AppendToPanel(host->id, xmb.rail);
-        if (FAILED(hr)) { Log(L"xmb-rail-failed", root, hr); return; }
+        wchar_t markup[1500];
+        swprintf(markup, ARRAYSIZE(markup), LR"(<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+          xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Name="StudioXmbRow" Grid.RowSpan="16" Grid.ColumnSpan="16"
+          VerticalAlignment="Top" HorizontalAlignment="Left" Height="%d" Margin="20,%.0f,40,0" XYFocusKeyboardNavigation="Enabled">
+          <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <ScrollViewer x:Name="StudioXmbRail" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
+            HorizontalScrollMode="Enabled" VerticalScrollMode="Disabled" Background="Transparent" XYFocusKeyboardNavigation="Enabled"/>%s</Grid>)",
+          RailHeight, RailTop, PiecesKept() ? LR"(<Rectangle Width="30" HorizontalAlignment="Right" IsHitTestVisible="False"
+            Fill="{ThemeResource Studio-soft-edge}" Opacity="{Binding ScrollableWidth, ElementName=StudioXmbRail}"/>)" : L"");
+        ComRef words;
+        hr = LoadOwn(markup, &xmb.row);
+        if (SUCCEEDED(hr)) hr = FindPart(xmb.row, L"StudioXmbRail", __uuidof(IInspectable), words) ? diagnostics->RegisterInstance(static_cast<IInspectable*>(words.value), &xmb.rail) : E_NOINTERFACE;
+        if (SUCCEEDED(hr)) hr = AppendToPanel(host->id, xmb.row);
+        if (FAILED(hr)) { xmb.rail = 0; Log(L"xmb-rail-failed", root, hr); return; }
     }
     InstanceHandle words = 0;
     UINT contentIndex = 0;
@@ -1081,11 +1322,15 @@ void UpdateXmbShell() {
     if (SUCCEEDED(hr)) hr = PropertyIndex(xmb.rail, L"Content", &contentIndex) ? tree->SetProperty(xmb.rail, words, contentIndex) : E_NOINTERFACE;
     if (FAILED(hr)) { Log(L"xmb-words-missing", root, hr); return; }
     for (unsigned i = 0; i < ARRAYSIZE(xmb.buttons); ++i) {
-        hr = Load(RailButtonMarkup(i).c_str(), &xmb.buttons[i]);
+        hr = Load(RailWordMarkup(RailWords[i]).c_str(), &xmb.buttons[i]);
         if (SUCCEEDED(hr)) hr = ConnectStudioClick(xmb.buttons[i], ClickXmb, root->id, i);
         if (SUCCEEDED(hr)) hr = AppendToPanel(words, xmb.buttons[i]);
         if (FAILED(hr)) { Log(L"xmb-word-failed", root, hr); return; }
     }
+    hr = Load(ModeWordMarkup().c_str(), &xmb.mode);
+    if (SUCCEEDED(hr)) hr = ConnectStudioClick(xmb.mode, PressModeWord, root->id, 0);
+    if (SUCCEEDED(hr)) hr = AppendToPanel(xmb.row, xmb.mode);
+    if (FAILED(hr)) Log(L"mode-word-failed", root, hr);
     // The focus waits on the row of words while Apple's sidebar goes. It would fall into the search
     // field there for a moment, and that opens the search page: the app would never start at home.
     {
@@ -1119,17 +1364,18 @@ void UpdateXmbShell() {
     AddWall(xmb.host);
     PrewarmPlayer(xmb.host);
     xmb.ready = true;
-    // The pages are always light. Going through dark first makes everything that is already on
-    // screen ask for its colours again, whatever Windows is set to.
-    SetThemeOf(root->id, ThemeDark);
-    const HRESULT light = SetThemeOf(root->id, ThemeLight);
-    Log(L"plaster-pages", root, light);
+    // Going through the other theme first makes everything that is already on screen ask for its
+    // colours again, whatever Windows is set to.
+    SetThemeOf(root->id, PagesDark() ? ThemeLight : ThemeDark);
+    const HRESULT dressed = SetThemeOf(root->id, PagesTheme());
+    Log(L"plaster-pages", root, dressed);
     for (const auto& node : nodes) if (node.id && !wcscmp(node.name, L"TransportBar")) SetThemeOf(node.id, ThemeDark);
     InkWindowButtons(WindowOf(root->id));
     SetTimer(nullptr, 0, 3000, CheckPieces);
     if (const Node* page = OpenPage(PageFrame()); page && ReadSelected(xmb.routes[0]) && wcscmp(page->type, L"AMP.UI.Views.SearchPage"))
         xmb.landed = page->id;      // the app usually starts at home
     RefreshXmbSelection();
+    NameModeWord();
     WatchFirstFocus();
     Log(L"xmb-shell-ready", root);
 }
@@ -1274,10 +1520,11 @@ void LiftPlaylists(InstanceHandle page) {
 }
 thread_local InstanceHandle playlistsPage = 0;
 
-// Apple turns the page of an album or a playlist dark when its cover is dark. Here every
-// page stays plaster, so the page is turned back whenever that happens.
-enum : unsigned char { PageKeptLight = 1, PageFollows = 2 };
+// Apple turns the page of an album or a playlist dark when its cover is dark, and light when it is
+// light. Here every page stays the plaster of the mode, so it is turned back whenever that happens.
+enum : unsigned char { PageKept = 1, PageFollows = 2 };
 thread_local InstanceHandle picturePage;       // the last page that follows its picture
+bool PictureBehind() { return Find(picturePage) != nullptr; }
 // Buttons, signs and writing of a page get their ink once more.
 void InkPageAgain(InstanceHandle page) {
     for (auto& node : nodes) {
@@ -1292,23 +1539,23 @@ void InkPageAgain(InstanceHandle page) {
     ++treeChanges;
     if (!timer) timer = SetTimer(nullptr, 0, 16, Apply);
 }
-void KeepPageLight(InstanceHandle page, unsigned) {
+void KeepPageTone(InstanceHandle page, unsigned) {
     auto* node = Find(page);
     if (!node) return;
     if (node->pageTone == PageFollows) { InkPageAgain(page); return; }
-    if (!IsDark(page)) return;
-    node->pageTone = PageKeptLight;
-    Log(L"page-light", node, SetThemeOf(page, ThemeLight));
+    if (IsDark(page) == PagesDark()) return;
+    node->pageTone = PageKept;
+    Log(L"page-kept", node, SetThemeOf(page, PagesTheme()));
 }
 // An artist's page has its large picture behind the writing, so it stays as Apple wants it.
 void FollowPicture(const Node& view) {
     auto* page = Find(view.parent);
     while (page && wcscmp(page->type, L"AMP.UI.Views.ContentPage")) page = Find(page->parent);
     if (!page || page->pageTone == PageFollows) return;
-    const bool turned = page->pageTone == PageKeptLight;
+    const bool turned = page->pageTone == PageKept;
     page->pageTone = PageFollows;
     picturePage = page->id;
-    Log(L"page-picture", page, turned ? SetThemeOf(page->id, ThemeDark) : S_FALSE);
+    Log(L"page-picture", page, turned ? SetThemeOf(page->id, PagesDark() ? ThemeLight : ThemeDark) : S_FALSE);
     InkPageAgain(page->id);
 }
 void WatchPageTheme(Node& node) {
@@ -1316,14 +1563,43 @@ void WatchPageTheme(Node& node) {
     node.fullscreenHook = true;
     ComRef frame;
     HRESULT hr = GetInterface(node.id, FrameworkElement, &frame.value);
-    auto* handler = SUCCEEDED(hr) ? new (std::nothrow) StudioClick(KeepPageLight, node.id, 0) : nullptr;
+    auto* handler = SUCCEEDED(hr) ? new (std::nothrow) StudioClick(KeepPageTone, node.id, 0) : nullptr;
     if (SUCCEEDED(hr)) {
         INT64 token = 0;
         hr = !handler ? E_OUTOFMEMORY : Slot<HRESULT (STDMETHODCALLTYPE*)(IUnknown*, IUnknown*, INT64*)>(frame.value, 73)(frame.value, handler, &token);
     }
     if (handler) handler->Release();
     if (FAILED(hr)) Log(L"page-theme-watch", &node, hr);
-    KeepPageLight(node.id, 0);
+    KeepPageTone(node.id, 0);
+}
+HRESULT PaintMiniBlank();
+// Everything outside the player changes its mode, in one step.
+void SwitchPages() {
+    PaintPages(DarkStage());
+    RestyleAppResources();
+    if (!xmb.ready) return;
+    const HRESULT hr = SetThemeOf(xmb.root, PagesTheme());
+    for (const auto own : {wall, library.surface, xmb.row}) if (Find(own)) SetThemeOf(own, PagesTheme());
+    // New parts can arrive while this goes on, so it counts instead of walking the list.
+    for (size_t i = 0, count = nodes.size(); i < count; ++i) {
+        const auto& node = nodes[i];
+        if (!node.id) continue;
+        const bool window = !wcscmp(node.type, L"AMP.UI.Controls.PrimaryPage"), mini = !wcscmp(node.type, L"AMP.UI.Views.MiniPlayerView");
+        if (window || !wcscmp(node.type, L"AMP.UI.Views.ContentPage")) {
+            KeepPageTone(node.id, 0);
+            if (node.pageTone != PageFollows) InkPageAgain(node.id);
+        }
+        if (mini || !wcscmp(node.type, L"Microsoft.UI.Xaml.Controls.ContentDialog")) SetThemeOf(node.id, PagesTheme());
+        if (mini) { TintCaption(WindowOf(node.id)); PaintMiniBlank(); }
+        if (window) InkWindowButtons(WindowOf(node.id));
+        // The queue and the lyrics beside the page.
+        if (!wcscmp(node.name, L"PaneRoot"))
+            if (const Node* frame = Find(node.parent); frame && Find(frame->parent) && !wcscmp(Find(frame->parent)->name, L"ContentSplitView")) InkPageAgain(node.id);
+    }
+    InkWindowButtons(WindowOf(xmb.root));
+    NameModeWord();
+    SetTimer(nullptr, 0, 3000, CheckPieces);
+    Log(PagesDark() ? L"pages-dark" : L"pages-light", Find(xmb.root), hr);
 }
 
 void StyleXmbSurface(Node& node) {
@@ -1350,7 +1626,7 @@ void StyleXmbSurface(Node& node) {
         const Node* split = frame ? Find(frame->parent) : nullptr;
         if (split && !wcscmp(split->name, L"ContentSplitView")) {
             node.xmbStyled = node.embedded = true;
-            SetThemeResource(node, L"BorderBrush", AshInk);
+            SetThemeResource(node, L"BorderBrush", WallJoint);
             SetLiteral(node, L"BorderThickness", L"Microsoft.UI.Xaml.Thickness", L"1,0,0,0");
             Log(L"side-slab", &node, SetThemeResource(node, L"Background", PlasterFace));
             return;
@@ -1413,6 +1689,12 @@ void StyleXmbSurface(Node& node) {
     }
     if (!surface && height > 100) { node.xmbStyled = true; return; }
     node.xmbStyled = true;
+    // The ground of a song under the pointer, or of a chosen one, is the list's own and stays. Only the
+    // stripe on every second song goes, which is fainter than all of those.
+    if (Color veil{}; holder && wcsstr(holder->type, L"ListViewItemPresenter")) {
+        if (ReadPaint(node.id, L"Background", veil) && veil.alpha < 12) ClearPaint(node, L"Background");
+        return;
+    }
     // Null backgrounds deliberately allow pointer input through template
     // overlays. Never turn those into transparent, hit-testable surfaces.
     ClearPaint(node, L"Background");
@@ -1446,9 +1728,9 @@ void StyleTransport(const Node& bar) {
 
 bool InTransport(const Node& node) { return NodeZones(node) & ZoneTransport; }
 
-// Ash on the pages, pale on the concrete, and the ink of the stage in the player.
-// Apple can turn a page dark for a moment before it is turned back. Only a page that follows
-// its picture really is dark.
+// The ink of the pages is ash, or pale in the dark mode: one brush, so nobody has to ask. What is dark
+// in both modes gets the pale ink that never changes: the bar, and a page that follows its picture.
+// Apple can also turn a page over for a moment before it is turned back.
 const Node* PageOf(const Node& node) {
     const Node* page = &node;
     while (page && wcscmp(page->type, L"AMP.UI.Views.ContentPage")) page = Find(page->parent);
@@ -1456,6 +1738,7 @@ const Node* PageOf(const Node& node) {
 }
 bool OnDark(const Node& node) {
     const Node* page = PageOf(node);
+    if (!page && PagesDark()) return InTransport(node);
     return (!page || page->pageTone == PageFollows) && IsDark(node.id);
 }
 bool OnPicture(const Node& node) {
@@ -1478,7 +1761,7 @@ bool ReadInk(InstanceHandle id, Color& color) {
 void InkPictureText(Node& node) {
     if (node.glyphStyled || wcscmp(node.type, L"Microsoft.UI.Xaml.Controls.TextBlock") || !OnPicture(node)) return;
     Color color{};
-    if (ReadInk(node.id, color) && color.red == 0xA9 && color.green == 0xA8 && color.blue == 0xA4)
+    if (ReadInk(node.id, color) && ((color.red == 0xA9 && color.green == 0xA8 && color.blue == 0xA4) || (color.red == 0xBD && color.green == 0xBC && color.blue == 0xB8)))
         node.glyphStyled = SUCCEEDED(SetThemeResource(node, L"Foreground", PictureDustInk));
 }
 // Apple keeps a space for the picture that is half as high as the page is wide, with the name at
@@ -1541,8 +1824,8 @@ void StyleSlider(Node& node) {
     const bool player = InFullscreen(node);
     if (!flyout && !player && !InSidebar(node) && !InMini(node)) return;
     node.xmbStyled = true;
-    const bool dark = !player && IsDark(node.id);
-    SetThemeResource(node, L"Background", player ? StageTrack : dark ? SOLID(L"#40F2F1EE") : SOLID(L"#40151617"));
+    const bool dark = !player && OnDark(node);
+    SetThemeResource(node, L"Background", player ? StageTrack : dark ? SOLID(L"#40F2F1EE") : PageTrack);
     SetThemeResource(node, L"Foreground", player ? StageInk : dark ? PaleInk : AshInk);
     const HRESULT shaped = SetThemeResource(node, L"Template", LR"(<ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="Slider">
@@ -1568,8 +1851,8 @@ void StyleSlider(Node& node) {
         </Grid>
       </Grid></ControlTemplate>)");
     if (flyout) {
-        SetThemeResource(*flyout, L"Background", dark ? ConcreteFace : PlasterFace);
-        SetThemeResource(*flyout, L"BorderBrush", dark ? ConcreteEdge : AshInk);
+        SetThemeResource(*flyout, L"Background", dark ? ConcreteFace : MenuFace);
+        SetThemeResource(*flyout, L"BorderBrush", dark ? ConcreteEdge : MenuEdge);
         SetLiteral(*flyout, L"CornerRadius", L"Microsoft.UI.Xaml.CornerRadius", L"0");
     }
     Log(L"slab-slider", &node, shaped);
@@ -1589,7 +1872,7 @@ void StyleSeekLine(Node& node) {
     SetLiteral(node, L"RadiusY", L"Double", L"0");
     if (player) SetLiteral(node, L"Height", L"Double", L"4");
     SetThemeResource(node, L"Fill", done ? player ? StageInk : mini ? AshInk : PaleInk :
-        player ? StageTrack : mini ? SOLID(L"#42151617") : SOLID(L"#4DF2F1EE"));
+        player ? StageTrack : mini ? MiniTrack : SOLID(L"#4DF2F1EE"));
     Log(L"seek-line", &node);
 }
 
@@ -1605,7 +1888,7 @@ void StyleButton(Node& button) {
         // Play at the top of an album or playlist: one solid block of ash.
         button.buttonStyled = 3;
         const bool dark = OnDark(button);
-        SetThemeResource(button, L"Foreground", dark ? AshInk : PaleInk);
+        SetThemeResource(button, L"Foreground", dark ? CoalInk : BlockInk);
         SetThemeResource(button, L"BorderBrush", ClearSurface);
         SetLiteral(button, L"CornerRadius", L"Microsoft.UI.Xaml.CornerRadius", L"0");
         Log(L"page-play", &button, SetThemeResource(button, L"Background", dark ? PaleInk : AshInk));
@@ -1637,7 +1920,7 @@ void StyleButton(Node& button) {
     if (IsPlayButton(button)) {
         // The one solid block: a slab of ink with the sign left open in it.
         button.buttonStyled = 2;
-        SetThemeResource(button, L"BorderBrush", InFullscreen(button) ? StageSign : InMini(button) ? PaleInk : AshInk);
+        SetThemeResource(button, L"BorderBrush", InFullscreen(button) ? StageSign : InMini(button) ? BlockInk : CoalInk);
         SetLiteral(button, L"Width", L"Double", L"52");
         Log(L"play-slab", &button, SetXaml(button, L"Template", LR"(<ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="AppBarButton">
@@ -1755,6 +2038,8 @@ void WatchCard(Node& node) {
     if (!card) return;
     node.glyphStyled = true;
     ShadeCard(node.id, 0);
+    if (node.cardWatched) return;
+    node.cardWatched = true;
     if (const HRESULT hr = WatchInk(node.id, ShadeCard, 0); FAILED(hr)) Log(L"card-shade", &node, hr);
 }
 // Apple fades the small line under the name of an album a little more. On plaster it needs all its ink.
@@ -1866,7 +2151,7 @@ void StyleGlyph(Node& node) {
         if (label.empty() || !std::all_of(label.begin(), label.end(), [](wchar_t c) {
             return (c >= 0xE000 && c <= 0xF8FF) || (c >= 0xDB80 && c <= 0xDFFF) || c == 0xFFFC; })) return;
     }
-    const wchar_t* ink = button->buttonStyled == 3 ? OnDark(node) ? AshInk : PaleInk : button->buttonStyled != 2 ? InkFor(node) : InFullscreen(node) ? StageSign : InMini(node) ? PaleInk : AshInk;
+    const wchar_t* ink = button->buttonStyled == 3 ? OnDark(node) ? CoalInk : BlockInk : button->buttonStyled != 2 ? InkFor(node) : InFullscreen(node) ? StageSign : InMini(node) ? BlockInk : CoalInk;
     if (SUCCEEDED(SetThemeResource(node, shape ? L"Fill" : L"Foreground", ink))) node.glyphStyled = true;
 }
 
@@ -1880,7 +2165,7 @@ void StyleExplicitSign(Node& node) {
     }
 }
 
-// Menus are slabs too: plaster over the pages, concrete over the bar.
+// Menus are slabs too: plaster over the white pages, concrete over the bar and over dark pages.
 void StylePopup(Node& node) {
     if (!node.xmbStyled && !wcscmp(node.type, L"Microsoft.UI.Xaml.Controls.Border")) {
         // Some of Apple's small panels round the plate inside them as well.
@@ -1894,8 +2179,8 @@ void StylePopup(Node& node) {
         !wcscmp(node.type, L"Microsoft.UI.Xaml.Controls.ToolTip"))) return;
     node.xmbStyled = true;
     const bool dark = IsDark(node.id);
-    SetThemeResource(node, L"Background", dark ? ConcreteFace : PlasterFace);
-    SetThemeResource(node, L"BorderBrush", dark ? ConcreteEdge : AshInk);
+    SetThemeResource(node, L"Background", dark ? ConcreteFace : MenuFace);
+    SetThemeResource(node, L"BorderBrush", dark ? ConcreteEdge : MenuEdge);
     SetLiteral(node, L"CornerRadius", L"Microsoft.UI.Xaml.CornerRadius", L"0");
 }
 

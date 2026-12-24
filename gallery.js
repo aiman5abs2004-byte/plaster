@@ -29,11 +29,13 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 // ---- Dark and light -------------------------------------------------------------
 // Light: white plaster, and the drawings of the edit are pencil and ink on white paper. Dark: the same
 // room cast in dark plaster, and the drawings are chalk on black. Until somebody chooses, the
-// player goes by Windows' own setting.
+// player goes by Windows' own setting. Apple Music keeps the mode for all of its pages and says it in
+// the address, so the room is right from its first picture.
 const MODE_KEY = 'studio-mode', darkWindows = matchMedia('(prefers-color-scheme: dark)');
 const isMode = value => value === 'dark' || value === 'light';
 const chosenMode = () => { try { const kept = localStorage.getItem(MODE_KEY); return isMode(kept) ? kept : null; } catch { return null; } };
-let mode = chosenMode() || (darkWindows.matches ? 'dark' : 'light');
+const toldMode = new URLSearchParams(location.search).get('mode');
+let mode = isMode(toldMode) ? toldMode : chosenMode() || (darkWindows.matches ? 'dark' : 'light');
 document.documentElement.dataset.mode = mode;
 // The white of the paper, and the dark plaster in full light (the same as in scene.js), as light.
 const PAPER = [1.10, 1.093, 1.074], DARK = [.0730, .0716, .0692];
@@ -1241,7 +1243,7 @@ if (!warming) host?.postMessage('stage-listening');
 // The app around this page shows a button for the two modes, and a wall in the same colour while the
 // player opens. So it hears which one it is, also from the page that only warms everything up.
 const tellMode = () => host?.postMessage('studio-mode:'+mode);
-function setMode(next, chosen=true) {
+function setMode(next, chosen=!isMode(toldMode)) {
   if (!isMode(next)) return;
   if (chosen) try { localStorage.setItem(MODE_KEY, next); } catch {}
   if (next !== mode) {
@@ -1251,8 +1253,8 @@ function setMode(next, chosen=true) {
   }
   tellMode();
 }
-tellMode();
-darkWindows.addEventListener('change', () => { if (!chosenMode()) setMode(darkWindows.matches ? 'dark' : 'light', false); });
+if (!isMode(toldMode)) tellMode();
+darkWindows.addEventListener('change', () => { if (!isMode(toldMode) && !chosenMode()) setMode(darkWindows.matches ? 'dark' : 'light', false); });
 window.addEventListener('studio-playing', event => {
   if (pace.playing !== event.detail) wake();
   pace.playing = event.detail;

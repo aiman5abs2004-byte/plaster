@@ -15,11 +15,12 @@ Run these in this folder. `out` can be any empty folder. Keep a copy of `../plas
 | `break-*.bin`, `breaks.json` (broken corners of the records) | `node make.mjs records out` | copy them |
 | `page-break.png` (top of every page) | `node make.mjs title out` | `python rgba.py 238,237,234 out/header-1800x300.rgba`, then `python crumbs.py out/header.png 9000`, and copy `header.png` |
 | `shelf-break.png` (Library shelf) | `node make.mjs shelf out` | the same with `library-1800x1640.rgba` and `14000` |
-| `word-*.png`, `shelf-*.png` (cast words) | `node make.mjs words out` | `python rgba.py 238,237,234 out/word-*.rgba out/shelf-*.rgba`, and copy the files without `-on` |
+| `word-*.png`, `shelf-*.png` (cast words, and the moon that switches to the dark mode) | `node make.mjs words out` | `python rgba.py 238,237,234 out/word-*.rgba out/shelf-*.rgba`, and copy the files without `-on` and `-part`, except `word-sun.png` and `word-ash-sun.png` |
 | `bar.png` (concrete of the player bar) | `node make.mjs bar out` | `python rgba.py 238,237,234 out/slab-*.rgba`, then `python bar.py out/slab-on.png ../plaster/bar.png` |
 | `cover.png` (empty cover of the mini player) | `node make.mjs cover out` | `python rgba.py 238,237,234 out/cover-700x700.rgba`, and copy `cover.png` |
+| `dark/*.png` (breaks, words and cover for the dark mode) | `title`, `shelf`, `cover` and `words` as above, all in the same `out`, with `rgba.py` also for the `-part` files | `python dark.py out ../plaster` |
 
-`238,237,234` is the colour of the wall. The `-on` files show a piece on that wall, just for a look.
+`238,237,234` is the colour of the wall. The `-on` files show a piece on that wall, just for a look. The `-part` files say what every point is made of: letter or crystal in red, broken plaster in green.
 
 ## Where to change what
 
@@ -31,3 +32,4 @@ Run these in this folder. `out` can be any empty folder. Keep a copy of `../plas
 - **The room as a chalk drawing (black pictures of the player):** `lines.py` finds the lines in the finished pictures. How they are drawn is set in `sketchShader` and `ROOM_LOOKS` in `../gallery.js`.
 - **Light and material:** `bake.js`.
 - **Cast words and the concrete of the bar:** `decals.js`.
+- **Colours of the dark mode:** the first lines of `dark.py`. The pages around the pieces have theirs in `../spotify/theme.css` and `../native/Browsing.h`.

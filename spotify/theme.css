@@ -6,12 +6,38 @@
 
 @font-face { font-family:"Studio Block"; src:local("Franklin Gothic Heavy"), url("/studio/fonts/ArchivoBlack-Regular.ttf") format("truetype"); font-display:block; }
 
+/* White plaster with ink, and below under the same names dark plaster with chalk. "on" is the writing on a solid
+   block of ash, "sheet" is what lies over a page: menus, hints and dialogs. Three numbers are colours that also
+   get thinner; "over" is the thin veil on what lies under the pointer. The bar, the player and whatever stands on
+   a picture keep the first set in both modes. */
+:root.studio, :root.studio :is([data-studio-area="bar"], .studio-pale, .encore-over-media-set), #studio-stage {
+  --wall:#EEEDEA; --face:#F7F6F4; --tile:#E3E2DE; --tile-over:#DAD9D5; --ash:#151617; --ash-over:#3B3C3D; --ash-press:#5C5D5E; --dust:#626160; --unsung:#8C8B88;
+  --on-ash:#F2F1EE; --on-ash-dust:#A9A8A4; --on-ash-stone:#8E8D8A; --on-ash-tint:#F2F1EE24; --on-ash-tint-over:#F2F1EE33; --on-ash-tint-press:#F2F1EE47;
+  --sheet:#F7F6F4; --sheet-over:#E9E8E4; --sheet-press:#DDDCD8; --sheet-row:#E3E2DE; --sheet-edge:#151617;
+  --stone:#7B7A78; --seam:#CFCECA; --joint:#151617; --hair:#15161716; --track:#15161742; --thumb:#15161745; --alarm:#8F2A20; --notice:#6E4A0C;
+  --tint:#1516171E; --tint-soft:#1516170F; --tint-press:#1516172A; --tinted:#15161714; --tinted-over:#1516171F; --tinted-press:#15161730; --lies:0 1px 3px rgba(21, 22, 23, .22);
+  --ink:21 22 23; --ink-2:98 97 96; --rgb-on:242 241 238; --rgb-on-2:169 168 164; --rgb-wall:238 237 234; --rgb-face:247 246 244; --rgb-tile:227 226 222; --rgb-low:207 206 202; --rgb-high:92 93 94; --rgb-mid:126 125 122; --rgb-line:123 122 120; --over:21 22 23; --over-by:1;
+  --scheme:light; --scheme-on:dark;
+}
+:root.studio[data-mode="dark"] {
+  --wall:#4C4A48; --face:#434140; --tile:#3A3837; --tile-over:#343231; --ash:#F2F1EE; --ash-over:#FFFFFF; --ash-press:#C9C8C4; --dust:#BDBCB8; --unsung:#9C9B97;
+  --on-ash:#151617; --on-ash-dust:#626160; --on-ash-stone:#7B7A78; --on-ash-tint:#15161714; --on-ash-tint-over:#1516171F; --on-ash-tint-press:#15161730;
+  --sheet:#2B2B2C; --sheet-over:#3A3A3C; --sheet-press:#48484A; --sheet-row:#3A3A3C; --sheet-edge:#5A5A5C;
+  --stone:#A9A8A4; --seam:#625F5D; --joint:#262523; --hair:#F2F1EE1C; --track:#F2F1EE42; --thumb:#F2F1EE45; --alarm:#F2AFA6; --notice:#E8C27A;
+  --tint:#F2F1EE1E; --tint-soft:#F2F1EE0F; --tint-press:#F2F1EE2A; --tinted:#F2F1EE17; --tinted-over:#F2F1EE24; --tinted-press:#F2F1EE36; --lies:0 1px 3px rgba(10, 10, 11, .4);
+  --ink:242 241 238; --ink-2:189 188 184; --rgb-on:21 22 23; --rgb-on-2:98 97 96; --rgb-wall:76 74 72; --rgb-face:67 65 64; --rgb-tile:58 56 55; --rgb-low:98 96 93; --rgb-high:201 200 196; --rgb-mid:160 159 155; --rgb-line:158 157 153; --over:242 241 238;
+  --scheme:dark; --scheme-on:light; --page-ink:242 241 238; --page-ink-2:189 188 184; --veil:#1516178C;
+}
+/* What Spotify raises above a page, a card for example, is no dark sheet there but the plaster of the slab. */
+:root.studio[data-mode="dark"] :is(#main-view, #Desktop_LeftSidebar_Id, [data-studio-area="slab"]) {
+  --sheet:var(--face); --sheet-over:var(--tile); --sheet-press:var(--tile-over);
+  --background-elevated-base:var(--sheet) !important; --background-elevated-highlight:var(--sheet-over) !important; --background-elevated-press:var(--sheet-press) !important;
+}
 :root.studio {
-  --wall:#EEEDEA; --face:#F7F6F4; --tile:#E3E2DE; --tile-over:#DAD9D5; --ash:#151617; --ash-over:#3B3C3D; --ash-press:#5C5D5E; --dust:#626160;
-  --concrete:#2B2B2C; --concrete-edge:#5A5A5C; --pale:#F2F1EE; --pale-dust:#A9A8A4; --picture-dust:#D6D5D1;
-  --ink:21 22 23; --ink-2:98 97 96; --line:#1516172E; --hair:#15161716; --block:"Franklin Gothic Heavy", "Studio Block", "Arial Black", sans-serif;
+  --page-ink:21 22 23; --page-ink-2:98 97 96; --veil:#15161761;
+  --coal:#151617; --concrete:#2B2B2C; --concrete-edge:#5A5A5C; --pale:#F2F1EE; --pale-dust:#A9A8A4; --picture-dust:#D6D5D1; --block:"Franklin Gothic Heavy", "Studio Block", "Arial Black", sans-serif;
   --rail-top:40px; --rail:68px; --rail-zoom:1; --page-top:112px; --bar:72px; --edge:40px; --slab-width:360px; --cover:232px;
-  color-scheme:light; background:var(--wall);
+  color-scheme:var(--scheme); background:var(--wall);
 
   /* The signs. Straight, heavy and drawn for this theme. */
   --sign-play:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M4.5 2 18 10 4.5 18z'/%3E%3C/svg%3E");
@@ -31,38 +57,39 @@
   --sign-mini:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M18 9V3H2v13h6' fill='none' stroke='%23000' stroke-width='1.9'/%3E%3Cpath d='M10 11h9v6.500h-9z'/%3E%3C/svg%3E");
   --sign-more:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M2 8.600h3v3H2zM8.500 8.600h3v3h-3zM15 8.600h3v3h-3z'/%3E%3C/svg%3E");
 }
-@media (max-width:1040px) { :root.studio { --rail-zoom:.86; --cover:184px; } } @media (max-width:900px) { :root.studio { --rail-zoom:.74; } }
+@media (max-width:1040px) { :root.studio { --cover:184px; } }
+@media (max-width:1100px) { :root.studio { --rail-zoom:.86; } } @media (max-width:950px) { :root.studio { --rail-zoom:.74; } } @media (max-width:830px) { :root.studio { --rail-zoom:.7; } }
 :root.studio body { background:var(--wall); color:var(--ash); }
 
 /* ---- Colours: every set Spotify uses, in ash and plaster ------------------------ */
 :root.studio, :root.studio :is(.encore-dark-theme, .encore-light-theme, .encore-base-set, .encore-app-frame-set, .encore-muted-accent-set),
 :root.studio #main-view :is([style*="--background-base:"], [style*="--background-highlight:"]) {
-  color-scheme:light;
+  color-scheme:var(--scheme);
   --background-base:var(--wall) !important; --background-highlight:var(--tile) !important; --background-press:var(--tile-over) !important;
-  --background-elevated-base:var(--face) !important; --background-elevated-highlight:#E9E8E4 !important; --background-elevated-press:#DDDCD8 !important;
-  --background-tinted-base:#15161714 !important; --background-tinted-highlight:#1516171F !important; --background-tinted-press:#15161730 !important;
+  --background-elevated-base:var(--sheet) !important; --background-elevated-highlight:var(--sheet-over) !important; --background-elevated-press:var(--sheet-press) !important;
+  --background-tinted-base:var(--tinted) !important; --background-tinted-highlight:var(--tinted-over) !important; --background-tinted-press:var(--tinted-press) !important;
   --text-base:var(--ash) !important; --text-subdued:var(--dust) !important; --text-bright-accent:var(--ash) !important; --text-positive:var(--ash) !important; --text-announcement:var(--ash) !important;
-  --text-negative:#8F2A20 !important; --text-warning:#6E4A0C !important;
-  --essential-base:var(--ash) !important; --essential-subdued:#7B7A78 !important; --essential-bright-accent:var(--ash) !important; --essential-positive:var(--ash) !important; --essential-announcement:var(--ash) !important;
-  --essential-negative:#8F2A20 !important; --essential-warning:#6E4A0C !important; --decorative-base:var(--ash) !important; --decorative-subdued:#CFCECA !important;
+  --text-negative:var(--alarm) !important; --text-warning:var(--notice) !important;
+  --essential-base:var(--ash) !important; --essential-subdued:var(--stone) !important; --essential-bright-accent:var(--ash) !important; --essential-positive:var(--ash) !important; --essential-announcement:var(--ash) !important;
+  --essential-negative:var(--alarm) !important; --essential-warning:var(--notice) !important; --decorative-base:var(--ash) !important; --decorative-subdued:var(--seam) !important;
 }
-/* What Spotify paints green or white is a solid block of ash with pale writing. */
+/* What Spotify paints green or white is a solid block of ash with pale writing, and the other way round in dark plaster. */
 :root.studio :is(.encore-bright-accent-set, .encore-positive-set, .encore-inverted-light-set, .encore-inverted-set, .encore-inverted-dark-set, .encore-announcement-set, .encore-over-media-set) {
-  color-scheme:dark; --ink:242 241 238; --ink-2:169 168 164;
+  color-scheme:var(--scheme-on); --ink:var(--rgb-on); --ink-2:var(--rgb-on-2);
   --background-base:var(--ash) !important; --background-highlight:var(--ash-over) !important; --background-press:var(--ash-press) !important;
   --background-elevated-base:var(--ash-over) !important; --background-elevated-highlight:var(--ash-over) !important; --background-elevated-press:var(--ash-press) !important;
-  --background-tinted-base:#F2F1EE24 !important; --background-tinted-highlight:#F2F1EE33 !important; --background-tinted-press:#F2F1EE47 !important;
-  --text-base:var(--pale) !important; --text-subdued:var(--pale-dust) !important; --text-bright-accent:var(--pale) !important; --text-positive:var(--pale) !important; --text-announcement:var(--pale) !important;
-  --text-negative:var(--pale) !important; --text-warning:var(--pale) !important;
-  --essential-base:var(--pale) !important; --essential-subdued:#8E8D8A !important; --essential-bright-accent:var(--pale) !important; --essential-positive:var(--pale) !important; --essential-announcement:var(--pale) !important;
-  --essential-negative:var(--pale) !important; --essential-warning:var(--pale) !important; --decorative-base:var(--pale) !important; --decorative-subdued:var(--ash-over) !important;
+  --background-tinted-base:var(--on-ash-tint) !important; --background-tinted-highlight:var(--on-ash-tint-over) !important; --background-tinted-press:var(--on-ash-tint-press) !important;
+  --text-base:var(--on-ash) !important; --text-subdued:var(--on-ash-dust) !important; --text-bright-accent:var(--on-ash) !important; --text-positive:var(--on-ash) !important; --text-announcement:var(--on-ash) !important;
+  --text-negative:var(--on-ash) !important; --text-warning:var(--on-ash) !important;
+  --essential-base:var(--on-ash) !important; --essential-subdued:var(--on-ash-stone) !important; --essential-bright-accent:var(--on-ash) !important; --essential-positive:var(--on-ash) !important; --essential-announcement:var(--on-ash) !important;
+  --essential-negative:var(--on-ash) !important; --essential-warning:var(--on-ash) !important; --decorative-base:var(--on-ash) !important; --decorative-subdued:var(--ash-over) !important;
 }
 :root.studio .encore-over-media-set { --background-base:#151617D9 !important; --background-highlight:#151617E6 !important; --background-press:#151617 !important; }
-:root.studio ::selection { background:var(--ash); color:var(--pale); }
+:root.studio ::selection { background:var(--ash); color:var(--on-ash); }
 /* Behind a dialog the page stays visible. */
-:root.studio .ReactModalPortal > div { background-color:#15161761 !important; }
+:root.studio .ReactModalPortal > div { background-color:var(--veil) !important; }
 /* Buttons made for a picture that stand on the bare wall. */
-:root.studio #main-view .encore-over-media-set[class*="button-primary__inner"]:not(.studio-pale *) { color-scheme:light; --ink:21 22 23; --ink-2:98 97 96; --text-base:var(--ash) !important; --text-subdued:var(--dust) !important; --essential-base:var(--ash) !important; color:var(--ash); }
+:root.studio #main-view .encore-over-media-set[class*="button-primary__inner"]:not(.studio-pale *) { color-scheme:inherit; --ink:var(--page-ink); --ink-2:var(--page-ink-2); --ash:rgb(var(--ink)); --dust:rgb(var(--ink-2)); --text-base:var(--ash) !important; --text-subdued:var(--dust) !important; --essential-base:var(--ash) !important; color:var(--ash); }
 /* On concrete and on pictures the writing is pale. */
 :root.studio [data-testid="now-playing-bar"], :root.studio [data-testid="now-playing-bar"] .encore-base-set, :root.studio .studio-pale, :root.studio .studio-pale .encore-base-set {
   color-scheme:dark; color:var(--pale); --ink:242 241 238; --ink-2:169 168 164;
@@ -77,11 +104,11 @@
 /* ---- The wall and the window's areas --------------------------------------------- */
 #studio-wall { position:fixed; inset:0; z-index:0; pointer-events:none; background:var(--wall); overflow:hidden; }
 #studio-wall img { position:absolute; display:block; transition:opacity .32s linear; }
-#studio-wall .page-break { top:0; right:44px; width:min(900px, 100vw - 988px); height:auto; }
+#studio-wall .page-break { top:0; right:44px; width:min(900px, 100vw - 1068px); height:auto; }
 #studio-wall .shelf-break { right:0; top:calc(50% - 16px); width:min(1200px, 100vw - 940px); max-height:calc(100vh - var(--bar) - 40px); object-fit:contain; object-position:right center; transform:translateY(-50%); opacity:0; }
 :root.studio[data-shelf="open"] #studio-wall .page-break { opacity:0; }
 :root.studio[data-shelf="open"] #studio-wall .shelf-break { opacity:1; }
-@media (max-width:1240px) { #studio-wall .page-break { display:none; } }
+@media (max-width:1320px) { #studio-wall .page-break { display:none; } }
 
 :root.studio #main { background:none; pointer-events:none; }
 :root.studio #main > *, :root.studio [data-testid="root"], :root.studio [data-testid="root"] > div { background:none !important; }
@@ -103,7 +130,7 @@
 :root.studio #global-nav-bar :is(button, form) { pointer-events:auto; }
 :root.studio #global-nav-bar :is([data-testid="top-bar-back-button"], [data-testid="top-bar-forward-button"], [data-testid="whats-new-feed-button"], [data-testid="friend-activity-button"], [data-testid="user-widget-link"]) {
   position:fixed; top:2px; width:36px !important; height:34px !important; min-block-size:0; min-width:0; padding:0 !important; display:grid; place-items:center; color:var(--ash); background:none; transform:none; transition:none; -webkit-app-region:no-drag; }
-:root.studio #global-nav-bar :is([data-testid="top-bar-back-button"], [data-testid="top-bar-forward-button"], [data-testid="whats-new-feed-button"], [data-testid="friend-activity-button"], [data-testid="user-widget-link"]):hover { background:#1516171E; }
+:root.studio #global-nav-bar :is([data-testid="top-bar-back-button"], [data-testid="top-bar-forward-button"], [data-testid="whats-new-feed-button"], [data-testid="friend-activity-button"], [data-testid="user-widget-link"]):hover { background:var(--tint); }
 :root.studio #global-nav-bar [data-testid="top-bar-back-button"] { left:62px; }
 :root.studio #global-nav-bar [data-testid="top-bar-forward-button"] { left:98px; }
 :root.studio #global-nav-bar :is([data-testid="top-bar-back-button"], [data-testid="top-bar-forward-button"]) svg { width:18px; height:18px; }
@@ -138,6 +165,12 @@
 #studio-rail button:hover .shade { opacity:.34; }
 #studio-rail button:active .shade { opacity:.7; }
 #studio-rail button:focus-visible, #studio-shelf button:focus-visible { outline:2px solid var(--ash); outline-offset:-3px; }
+/* The sign at the end, a moon or a sun, says in a small hint what it is for. */
+#studio-hint { position:fixed; left:calc(40px + 969px*var(--rail-zoom)); top:calc(var(--rail-top) + var(--rail) - 2px); z-index:4; padding:4px 9px; font-size:12px; line-height:16px; white-space:nowrap; background:var(--sheet); color:var(--ash); border:1px solid var(--sheet-edge); opacity:0; visibility:hidden; pointer-events:none; }
+#studio-rail:has([data-word="mode"]:is(:hover, :focus-visible):not(:active)) + #studio-hint { opacity:1; visibility:visible; transition:opacity .12s linear .5s, visibility 0s .5s; }
+/* When the mode changes, the window as it was fades into the window as it is. */
+:root.studio::view-transition { pointer-events:none; }
+:root.studio::view-transition-old(root), :root.studio::view-transition-new(root) { animation-duration:.3s; animation-timing-function:linear; }
 
 /* ---- The bar: one slab of dark concrete --------------------------------------------- */
 :root.studio [data-studio-area="bar"] { background:var(--concrete) url("/studio/plaster/bar.png") 0 0 no-repeat !important; padding:0; height:auto; }
@@ -235,14 +268,14 @@
 :root.studio #main-view :is([data-testid="album-page"], [data-testid="playlist-page"]) [data-testid="entity-header"] :is([class*="encore-text-"], [style*="--text-subdued"]):not(h1, h1 *, [data-testid="entityTitle"] *) { --text-subdued:var(--dust) !important; color:var(--dust) !important; }
 :root.studio #main-view :is([data-testid="album-page"], [data-testid="playlist-page"]) [data-testid="entity-header"] :is(a, a *, [class*="small-bold"]) { color:var(--ash) !important; }
 :root.studio #main-view [data-testid="entity-header"] figure { background:none; }
-:root.studio #main-view [data-testid="entity-header"] img { box-shadow:0 1px 3px rgba(21, 22, 23, .22); }
+:root.studio #main-view [data-testid="entity-header"] img { box-shadow:var(--lies); }
 /* The row of buttons */
 :root.studio [data-testid="action-bar"] { padding-block:0; min-height:0; }
 :root.studio [data-testid="action-bar-row"] { gap:2px; min-height:44px; height:auto; align-items:center; }
 :root.studio [data-testid="action-bar"] [data-encore-id="buttonTertiary"] { width:42px; height:40px; min-width:0; min-height:0; min-block-size:0; padding:0; display:inline-grid; place-items:center; color:var(--ash); transform:none; }
-:root.studio [data-testid="action-bar"] [data-encore-id="buttonTertiary"]:hover { background:#1516171E; transform:none; }
+:root.studio [data-testid="action-bar"] [data-encore-id="buttonTertiary"]:hover { background:var(--tint); transform:none; }
 :root.studio [data-testid="action-bar"] [data-encore-id="buttonTertiary"] :is(svg, [class*="icon-wrapper"]) { width:20px; height:20px; }
-:root.studio [data-testid="action-bar"] [data-testid="play-button"] { width:auto; height:36px; min-width:104px; min-height:0; min-block-size:0; padding:0 20px 0 16px; margin-right:8px; display:inline-flex; align-items:center; justify-content:center; gap:9px; background:var(--ash); color:var(--pale); transform:none !important; font-size:14px; font-weight:700; }
+:root.studio [data-testid="action-bar"] [data-testid="play-button"] { width:auto; height:36px; min-width:104px; min-height:0; min-block-size:0; padding:0 20px 0 16px; margin-right:8px; display:inline-flex; align-items:center; justify-content:center; gap:9px; background:var(--ash); color:var(--on-ash); transform:none !important; font-size:14px; font-weight:700; }
 :root.studio [data-testid="action-bar"] [data-testid="play-button"] > span { width:auto; height:auto; min-width:0; min-height:0; min-block-size:0; padding:0; background:none !important; transform:none !important; }
 :root.studio [data-testid="action-bar"] [data-testid="play-button"] :is(svg, [class*="icon-wrapper"]) { width:14px; height:14px; }
 :root.studio [data-testid="action-bar"] [data-testid="play-button"]::after { content:attr(data-studio-word); }
@@ -256,14 +289,20 @@
 :root.studio #main-view :is([data-testid="album-page"], [data-testid="playlist-page"]) [data-testid="action-bar"] { margin-bottom:26px; position:relative; }
 :root.studio #main-view .before-scroll-node { display:none; }
 :root.studio[data-cover="own"] #main-view [data-testid="playlist-page"] [data-testid="entity-header"] > .contentSpacing { position:relative; padding-left:calc(var(--edge) + var(--cover) + 24px); min-height:calc(var(--cover) + 24px); }
-:root.studio[data-cover="own"] #main-view [data-testid="playlist-page"] [data-testid="entity-header"] > .contentSpacing::before { content:""; position:absolute; left:var(--edge); top:24px; width:var(--cover); height:var(--cover); background:var(--tile) var(--studio-cover) center / cover; box-shadow:0 1px 3px rgba(21, 22, 23, .22); }
+:root.studio[data-cover="own"] #main-view [data-testid="playlist-page"] [data-testid="entity-header"] > .contentSpacing::before { content:""; position:absolute; left:var(--edge); top:24px; width:var(--cover); height:var(--cover); background:var(--tile) var(--studio-cover) center / cover; box-shadow:var(--lies); }
 /* Lists of songs */
 :root.studio [data-testid="track-list"] :is([role="columnheader"], [role="columnheader"] *) { color:var(--dust); }
 :root.studio [data-testid="tracklist-row"] img { box-shadow:none; }
+/* In both modes a row gets a shade darker under the pointer and two when it is chosen, so the quiet writing on it stays
+   easy to read (5.4 to 1 on the dark wall). A chosen row has all of its writing in full ink. */
+:root.studio[data-mode="dark"] #main-view :is([data-testid="tracklist-row"], [class*="table-row"]):not(.studio-pale *) { --over:11 11 12; --over-by:2; --background-tinted-highlight:#0B0B0C26 !important; }
+:root.studio #main-view [role="row"][aria-selected="true"]:not(.studio-pale *) { --dust:var(--ash); --ink-2:var(--ink); --text-subdued:var(--ash) !important; }
 
 /* Spotify's own tiles for liked songs and episodes: a block of plaster with an ash sign */
 :root.studio img[src*="liked-songs"] { content:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath fill='%23DEDDD9' d='M0 0h100v100H0z'/%3E%3Cpath fill='%23151617' d='M50 73 25 48V34l7-7h12l6 6 6-6h12l7 7v14z'/%3E%3C/svg%3E"); }
 :root.studio img[src*="your-episodes"] { content:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath fill='%23DEDDD9' d='M0 0h100v100H0z'/%3E%3Cpath fill='%23151617' d='M32 25h36v50L50 60 32 75z'/%3E%3C/svg%3E"); }
+:root.studio[data-mode="dark"] img[src*="liked-songs"] { content:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath fill='%233A3837' d='M0 0h100v100H0z'/%3E%3Cpath fill='%23F2F1EE' d='M50 73 25 48V34l7-7h12l6 6 6-6h12l7 7v14z'/%3E%3C/svg%3E"); }
+:root.studio[data-mode="dark"] img[src*="your-episodes"] { content:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath fill='%233A3837' d='M0 0h100v100H0z'/%3E%3Cpath fill='%23F2F1EE' d='M32 25h36v50L50 60 32 75z'/%3E%3C/svg%3E"); }
 
 /* ---- Search -------------------------------------------------------------------------------- */
 :root.studio #searchPage, :root.studio #searchPage > div { max-width:none !important; width:100%; margin-inline:0; }
@@ -300,9 +339,9 @@
 :root.studio[data-picture] #main-view [data-testid="artist-page"] [data-testid="action-bar"] button:not([data-testid="play-button"]):hover { background:#F2F1EE2E; }
 :root.studio[data-picture] #main-view [data-testid="artist-page"] [data-testid="action-bar-row"] > button { grid-column:3; justify-self:start; border-color:var(--pale); }
 :root.studio[data-picture] #main-view [data-testid="artist-page"] [data-testid="action-bar-row"] > button ~ button { margin-left:96px; }
-:root.studio[data-picture] #main-view [data-testid="artist-page"] [data-testid="action-bar"] [data-testid="play-button"] { width:64px; height:64px; min-width:0; padding:0 0 0 4px; margin:0; border-radius:50% !important; background:var(--pale); color:var(--ash); }
+:root.studio[data-picture] #main-view [data-testid="artist-page"] [data-testid="action-bar"] [data-testid="play-button"] { width:64px; height:64px; min-width:0; padding:0 0 0 4px; margin:0; border-radius:50% !important; background:var(--pale); color:var(--coal); }
 :root.studio[data-picture] #main-view [data-testid="artist-page"] [data-testid="action-bar"] [data-testid="play-button"]::after { content:none; }
-:root.studio[data-picture] #main-view [data-testid="artist-page"] [data-testid="action-bar"] [data-testid="play-button"] * { color:var(--ash); }
+:root.studio[data-picture] #main-view [data-testid="artist-page"] [data-testid="action-bar"] [data-testid="play-button"] * { color:var(--coal); }
 :root.studio[data-picture] #main-view [data-testid="artist-page"] [data-testid="action-bar"] [data-testid="play-button"] :is(svg, [class*="icon-wrapper"]) { width:26px; height:26px; }
 /* the list below must not cover the lower edge of the cover */
 :root.studio #main-view :is([data-testid="album-page"], [data-testid="playlist-page"]) > div { background:none; }
@@ -313,7 +352,7 @@
 :root.studio[data-own="playlists"] #Desktop_LeftSidebar_Id header + div > div:first-child { margin-left:0; }
 
 /* ---- The slab at the right: queue, lyrics, devices, friends ------------------------------- */
-:root.studio [data-studio-area="slab"], :root.studio .studio-slab { display:none; grid-area:1 / 3 / 4 / 4 !important; width:var(--slab-width); height:auto !important; background:var(--face) !important; border-left:1px solid var(--ash); z-index:2; pointer-events:auto; }
+:root.studio [data-studio-area="slab"], :root.studio .studio-slab { display:none; grid-area:1 / 3 / 4 / 4 !important; width:var(--slab-width); height:auto !important; background:var(--face) !important; border-left:1px solid var(--joint); z-index:2; pointer-events:auto; }
 :root.studio[data-slab]:not([data-slab="lyrics"]) [data-studio-area="slab"] { display:block; }
 :root.studio[data-slab] { --slab:var(--slab-width); }
 :root.studio [data-studio-area="slab"] :is(aside, .LayoutResizer__inline-start) { background:var(--face) !important; }
@@ -325,7 +364,7 @@
 /* its two lists change like the switches everywhere else */
 :root.studio [data-studio-area="slab"] aside [role="tablist"]:has(> #queue-tab) { position:fixed; right:9px; top:73px; width:342px; height:32px; padding:0; margin:0; display:flex; gap:0; background:var(--tile); overflow:visible; z-index:2; }
 :root.studio [data-studio-area="slab"] :is(#queue-tab, #history-tab) { flex:1; position:relative; height:32px; min-height:0; padding:0; margin:0; display:grid; place-items:center; background:none; color:var(--ash); font-size:14px; font-weight:400; }
-:root.studio [data-studio-area="slab"] :is(#queue-tab, #history-tab):hover { background:#1516170F; } :root.studio [data-studio-area="slab"] :is(#queue-tab, #history-tab)::before { content:none !important; }
+:root.studio [data-studio-area="slab"] :is(#queue-tab, #history-tab):hover { background:var(--tint-soft); } :root.studio [data-studio-area="slab"] :is(#queue-tab, #history-tab)::before { content:none !important; }
 :root.studio [data-studio-area="slab"] :is(#queue-tab, #history-tab)::after { content:"" !important; position:absolute; inset:auto auto 3px 50%; width:18px; height:3px; margin:0 0 0 -9px; background:var(--ash) !important; opacity:0; } :root.studio [data-studio-area="slab"] :is(#queue-tab, #history-tab)[aria-selected="true"]::after { opacity:1; }
 :root.studio[data-slab="queue"] aside :is([data-testid="PanelHeader_CloseButton"], [data-testid="overflow-button-start"], [data-testid="overflow-button-end"]) { display:none; }
 :root.studio [data-studio-area="slab"] :is(#queue-panel, #history-panel) h2 { font-family:inherit; font-size:15px; font-weight:500; } :root.studio [data-studio-area="slab"] :is(#queue-panel, #history-panel) h2 a { color:inherit; font-weight:inherit; }
@@ -336,13 +375,14 @@
 :root.studio[data-slab="playing"] [data-studio-area="slab"] aside h2 { font-size:17px; } :root.studio [data-studio-area="slab"] aside [style*="linear-gradient(rgba(0, 0, 0"] h2 { color:var(--pale); }
 :root.studio [data-studio-area="slab"] aside div { box-shadow:none !important; }
 /* menus, hints and dialogs: a flat slab with a thin ash line, no shadow */
-:root.studio :is(#context-menu > *, [data-tippy-root] [role="menu"], [role="menu"]:not([role="menu"] *), .main-contextMenu-menu) { border:1px solid var(--ash); box-shadow:none; background:var(--face); }
+:root.studio :is(#context-menu > *, [data-tippy-root] [role="menu"], [role="menu"]:not([role="menu"] *), .main-contextMenu-menu) { border:1px solid var(--sheet-edge); box-shadow:none; background:var(--sheet); }
 :root.studio [role="menu"] [role="menu"] { border:0; }
-:root.studio :is([data-tippy-root], [id^="tippy-"]) [role="tooltip"], :root.studio [role="tooltip"] { background:var(--face); color:var(--ash); border:1px solid var(--ash); box-shadow:none; }
+:root.studio :is([data-tippy-root], [id^="tippy-"]) [role="tooltip"], :root.studio [role="tooltip"] { background:var(--sheet); color:var(--ash); border:1px solid var(--sheet-edge); box-shadow:none; }
 :root.studio [data-testid="hover-or-focus-tooltip"] > [role="tooltip"] { border:0 !important; background:none !important; color:inherit !important; }
 :root.studio #context-menu > [data-testid="hover-or-focus-tooltip"] { color:var(--ash); } :root.studio[data-near="bar"] #context-menu > [data-testid="hover-or-focus-tooltip"] { background:var(--concrete); border-color:var(--concrete-edge); color:var(--pale); }
 :root.studio .notistack-Snackbar > div > div { border:1px solid var(--ash); box-shadow:none; }
 :root.studio [role="dialog"] { box-shadow:none; }
+:root.studio[data-mode="dark"] [role="dialog"]:not(:where(#studio-stage, :has(> [style*="--image-width"]))) { outline:1px solid var(--sheet-edge); }      /* a dark sheet on a dimmed dark wall needs an edge; a cover shown large has its own */
 
 /* ---- Library: the shelf, and the pages behind it ------------------------------------------- */
 #studio-shelf { position:fixed; left:var(--edge); top:108px; width:min(880px, 100vw - 2*var(--edge)); padding-top:24px; z-index:0; opacity:0; visibility:hidden; transition:opacity .11s linear, visibility 0s .11s; zoom:var(--shelf-zoom, 1); }
@@ -358,7 +398,7 @@
 :root.studio[data-shelf="open"] :is(#main-view, #Desktop_LeftSidebar_Id, #studio-page) { opacity:0; visibility:hidden !important; transition:opacity .11s linear, visibility 0s .11s; }
 :root.studio[data-own] #main-view { visibility:hidden; }
 
-#studio-page { position:fixed; left:0; top:var(--page-top); right:var(--slab, 0px); bottom:var(--bar); padding:20px var(--edge) 40px; overflow:hidden auto; scrollbar-width:thin; scrollbar-color:#15161745 transparent; z-index:0; }
+#studio-page { position:fixed; left:0; top:var(--page-top); right:var(--slab, 0px); bottom:var(--bar); padding:20px var(--edge) 40px; overflow:hidden auto; scrollbar-width:thin; scrollbar-color:var(--thumb) transparent; z-index:0; }
 #studio-page[hidden] { display:none; }
 #studio-page header { display:flex; align-items:flex-end; gap:24px; margin:0 0 26px; min-height:58px; }
 #studio-page h1 { flex:1; margin:0; font:400 52px/1.1 var(--block); letter-spacing:-.01em; }
@@ -367,19 +407,19 @@
 #studio-page .tools { display:flex; gap:14px; align-items:center; }
 #studio-page input { width:220px; height:36px; padding:0 12px; border:1px solid var(--ash); background:var(--face); color:var(--ash); font:400 14px/1 inherit; font-family:inherit; outline:0; } #studio-page input:focus { outline:1px solid var(--ash); } #studio-page input::placeholder { color:var(--dust); }
 .studio-switch { display:flex; background:var(--tile); height:36px; }
-.studio-switch button { position:relative; border:0; padding:0 14px; background:none; color:var(--ash); font:inherit; font-size:14px; cursor:default; } .studio-switch button:hover { background:#1516170F; }
+.studio-switch button { position:relative; border:0; padding:0 14px; background:none; color:var(--ash); font:inherit; font-size:14px; cursor:default; } .studio-switch button:hover { background:var(--tint-soft); }
 .studio-switch button:is([aria-checked="true"], [aria-selected="true"])::after { content:""; position:absolute; left:50%; bottom:4px; width:18px; height:3px; margin-left:-9px; background:var(--ash); }
 .studio-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(172px, 1fr)); gap:26px 24px; }
 .studio-card { min-width:0; content-visibility:auto; contain-intrinsic-size:auto 232px; }
 .studio-card .picture { position:relative; aspect-ratio:1; background:var(--tile); } .studio-card.round .picture { border-radius:50%; }
 .studio-card .open { display:block; width:100%; height:100%; padding:0; border:0; background:none; cursor:default; } .studio-card.round :is(.open, img) { border-radius:50%; }
-.studio-card img { display:block; width:100%; height:100%; object-fit:cover; box-shadow:0 1px 3px rgba(21, 22, 23, .22); } .studio-card img:not([src]) { visibility:hidden; }
+.studio-card img { display:block; width:100%; height:100%; object-fit:cover; box-shadow:var(--lies); } .studio-card img:not([src]) { visibility:hidden; }
 .studio-card .open:hover img { filter:brightness(.92); } .studio-card .open:focus-visible { outline:2px solid var(--ash); outline-offset:3px; }
 .studio-card .name { margin-top:10px; font-size:15px; line-height:21px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .studio-card .by { font-size:13px; line-height:18px; color:var(--dust); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .studio-card.round :is(.name, .by) { text-align:center; }
-.studio-play { position:absolute; right:8px; bottom:8px; width:40px; height:40px; border:0; padding:0; background:var(--ash); color:var(--pale); display:grid; place-items:center; opacity:0; transition:opacity .12s linear; cursor:default; } .studio-card:is(:hover, :focus-within) .studio-play { opacity:1; } .studio-play:hover { background:var(--ash-over); } .studio-play:active { background:var(--ash-press); }
+.studio-play { position:absolute; right:8px; bottom:8px; width:40px; height:40px; border:0; padding:0; background:var(--ash); color:var(--on-ash); display:grid; place-items:center; opacity:0; transition:opacity .12s linear; cursor:default; } .studio-card:is(:hover, :focus-within) .studio-play { opacity:1; } .studio-play:hover { background:var(--ash-over); } .studio-play:active { background:var(--ash-press); }
 .studio-play::before { content:""; width:15px; height:15px; background:currentColor; mask:var(--sign-play) center / contain no-repeat; }
 .studio-card.round .studio-play { right:12%; bottom:4%; }
-.studio-menu { position:fixed; z-index:99999; min-width:190px; padding:4px 0; background:var(--face); border:1px solid var(--ash); } .studio-menu button { display:block; width:100%; height:34px; padding:0 14px; border:0; background:none; color:var(--ash); font:inherit; font-size:14px; text-align:left; cursor:default; outline:0; } .studio-menu button:is(:hover, :focus-visible) { background:var(--tile); }
+.studio-menu { position:fixed; z-index:99999; min-width:190px; padding:4px 0; background:var(--sheet); border:1px solid var(--sheet-edge); } .studio-menu button { display:block; width:100%; height:34px; padding:0 14px; border:0; background:none; color:var(--ash); font:inherit; font-size:14px; text-align:left; cursor:default; outline:0; } .studio-menu button:is(:hover, :focus-visible) { background:var(--sheet-row); }
 
 /* ---- Playlists: Spotify's own library over the whole page ------------------------------------- */
 :root.studio[data-own="playlists"] #Desktop_LeftSidebar_Id { display:block; grid-area:main-view; width:100% !important; z-index:1; }
@@ -394,7 +434,7 @@
 #studio-lyrics { position:fixed; right:0; top:0; bottom:var(--bar); box-sizing:border-box; width:var(--slab-width); z-index:2; }
 :root.studio[data-slab="lyrics"] #studio-lyrics { display:block; } :root.studio[data-slab="lyrics"] :is(#main-view, #Desktop_LeftSidebar_Id) { margin-right:var(--slab-width); }
 #studio-lyrics .lines { position:absolute; inset:118px 0 0; overflow:hidden auto; scrollbar-width:none; padding:26px 18px 60vh 20px; mask:linear-gradient(transparent, #000 34px, #000 calc(100% - 90px), transparent); }
-#studio-lyrics .lines > button { display:block; width:100%; margin:0; padding:0 0 32px; border:0; background:none; font:inherit; font-size:24px; line-height:29px; font-weight:700; text-align:left; color:#8C8B88; cursor:default; transition:color .22s linear; overflow-wrap:anywhere; }
+#studio-lyrics .lines > button { display:block; width:100%; margin:0; padding:0 0 32px; border:0; background:none; font:inherit; font-size:24px; line-height:29px; font-weight:700; text-align:left; color:var(--unsung); cursor:default; transition:color .22s linear; overflow-wrap:anywhere; }
 #studio-lyrics .lines > button:not(:disabled):hover { color:var(--dust); } #studio-lyrics .lines > button[aria-current] { color:var(--ash); } #studio-lyrics .lines.still > button { color:var(--ash); padding-bottom:10px; font-size:19px; line-height:25px; font-weight:600; }
 #studio-lyrics .lines > p { color:var(--dust); font-size:15px; margin:0; } #studio-lyrics .lines > button:focus-visible { outline:2px solid var(--ash); outline-offset:-2px; }
 #studio-tabs { position:fixed; right:9px; top:73px; width:342px; height:32px; z-index:4; display:none; } :root.studio[data-slab="lyrics"] #studio-tabs, :root.studio[data-slab="playing"] #studio-tabs { display:flex; } #studio-tabs button { flex:1; }
@@ -430,7 +470,7 @@
 #studio-stage .loud { position:relative; } #studio-stage .loud .slab { position:absolute; left:50%; bottom:40px; width:208px; height:44px; margin-left:-104px; padding:0 18px; box-sizing:border-box; display:flex; align-items:center; background:var(--concrete); border:1px solid var(--concrete-edge); opacity:0; visibility:hidden; transition:opacity .12s linear, visibility 0s .25s; } #studio-stage .loud:is(:hover, :focus-within) .slab { opacity:1; visibility:visible; transition:opacity .12s linear; } #studio-stage .loud input { --line-on:var(--pale); --line-off:#F2F1EE4D; }
 #studio-stage > .focus { position:absolute; left:17px; bottom:18px; height:42px; } #studio-stage .top { position:absolute; right:0; top:6px; display:flex; } #studio-stage .top > button { width:48px; height:42px; } #studio-stage :is(.customize, .mode) { width:42px !important; margin-right:0 !important; } #studio-stage .mode .drawn { height:18px; } #studio-stage[data-mode="dark"] .moon, #studio-stage:not([data-mode="dark"]) .sun { display:none; }
 :root:not([data-full]) #studio-stage .top { right:142px; } #studio-stage .smaller .out { display:none; } :root:not([data-full]) #studio-stage .smaller .in { display:none; } :root:not([data-full]) #studio-stage .smaller .out { display:inline; }
-:root.studio[data-stage]:not([data-full]) #studio-signs { z-index:901; } :root[data-stage][data-ink="pale"]:not([data-full]) #studio-signs path { stroke:var(--pale); }
+:root.studio[data-stage]:not([data-full]) #studio-signs { z-index:901; } :root[data-stage]:not([data-full]) #studio-signs path { stroke:var(--coal); } :root[data-stage][data-ink="pale"]:not([data-full]) #studio-signs path { stroke:var(--pale); }
 /* focus mode: the controls sink into the floor in the first half and rise again in the second */
 #studio-stage[data-focus] .low { opacity:0; transform:translateY(24px); pointer-events:none; visibility:hidden; transition:opacity .31s linear, transform .62s cubic-bezier(.37, 0, .63, 1), visibility 0s .31s; } #studio-stage[data-focus] .top { opacity:0; visibility:hidden; transition:opacity .31s linear, visibility 0s .31s; }
 #studio-stage:not([data-focus]).shown :is(.low, .top) { transition:opacity .31s linear .31s, transform .62s cubic-bezier(.37, 0, .63, 1); }

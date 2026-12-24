@@ -18,14 +18,24 @@ function finished(r, { gain=WHITE_GAIN, cover=null, warm=[1, .9965, .985], stone
   }
   let text = ''; for (let i = 0; i < out.length; i += 32768) text += String.fromCharCode.apply(null, out.subarray(i, i+32768)); return btoa(text);
 }
+// What every point is made of, for dark.py: how much of it is letter or crystal (red), and how much of
+// its plaster is broken (green).
+function parts({ width, height, light }, letters=false) {
+  const out = new Uint8Array(width*height*4).fill(255), part = v => Math.round(Math.max(0, Math.min(1, v))*255); let text = '';
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) { const i = ((height-1-y)*width+x)*4, at = (y*width+x)*4, w = light[i+2]/Math.max(1e-6, light[i+3]); out[at] = part(letters ? w : (w-1)/1.2222); out[at+1] = letters ? 0 : part(w); out[at+2] = 0; }
+  for (let i = 0; i < out.length; i += 32768) text += String.fromCharCode.apply(null, out.subarray(i, i+32768)); return btoa(text);
+}
 const between = (a, b, v) => { const t = Math.max(0, Math.min(1, (v-a)/(b-a))); return t*t*(3-2*t); };
 const wallLight = q => { gl.uniform4f(q.at('uLamp'), -.30, .74, -.60, .22); gl.uniform3f(q.at('uSky'), .62, .72, 0); gl.uniform1f(q.at('uStep'), .75); };
-// Words standing out of the wall. The outline comes from the real typeface as a distance map.
-function wordMap(text, { font, caps, spacing=0, margin, scale=4, smooth=3 }) {
+// Words standing out of the wall. The outline comes from the real typeface as a distance map, or from a
+// drawing: `shape` is a path in a field of `field` points, as high as the letters.
+function wordMap(text, { font, caps, spacing=0, margin, scale=4, smooth=3, shape='', field=18 }) {
   const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently:true }); g.font = `100px ${font}`;
   const m = g.measureText('H'), size = caps*scale/(m.actualBoundingBoxAscent/100); g.font = `${size}px ${font}`; g.letterSpacing = spacing*caps*scale+'px';
-  const box = g.measureText(text), wide = Math.ceil((box.actualBoundingBoxLeft+box.actualBoundingBoxRight)/scale), W = (wide+margin*2)*scale, H = Math.round((caps+margin*2)*scale); c.width = W; c.height = H;
-  g.font = `${size}px ${font}`; g.letterSpacing = spacing*caps*scale+'px'; g.fillText(text, margin*scale+box.actualBoundingBoxLeft, H-margin*scale);
+  const box = g.measureText(text), wide = shape ? caps : Math.ceil((box.actualBoundingBoxLeft+box.actualBoundingBoxRight)/scale), W = (wide+margin*2)*scale, H = Math.round((caps+margin*2)*scale); c.width = W; c.height = H;
+  g.font = `${size}px ${font}`; g.letterSpacing = spacing*caps*scale+'px';
+  if (shape) { g.setTransform(caps*scale/field, 0, 0, caps*scale/field, margin*scale, margin*scale); g.fill(new Path2D(shape)); g.resetTransform(); }
+  else g.fillText(text, margin*scale+box.actualBoundingBoxLeft, H-margin*scale);
   const a = g.getImageData(0, 0, W, H).data, inside = new Float64Array(W*H), outside = new Float64Array(W*H), data = new Float32Array(W*H*4);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = a[(y*W+x)*4+3]/255, i = (H-1-y)*W+x; inside[i] = v > .5 ? 1e9 : v > 0 ? Math.max(0, v-.5)**2 : 0; outside[i] = v > .5 ? v < 1 ? Math.max(0, .5-v)**2 : 0 : 1e9; if (v > 0 && v < 1) { inside[i] = Math.max(0, v-.5)**2; outside[i] = Math.max(0, .5-v)**2; } }
   spread(inside, W, H); spread(outside, W, H);
@@ -54,7 +64,7 @@ float map(vec3 p, bool fine){
   float letter=length(max(q,0.))+min(max(q.x,q.y),0.)-r;
   return min(wall,letter)*.9;
 }
-vec3 surface(vec3 p, vec3 n){ float s=textureLod(uWord,p.xy/uWordAt.xy,0.).x; float own=step(p.z,-.05)*step(s,.4); return vec3(mix(.86,uCast.z,own),0.,0.); }
+vec3 surface(vec3 p, vec3 n){ float s=textureLod(uWord,p.xy/uWordAt.xy,0.).x; float own=step(p.z,-.05)*step(s,.4); return vec3(mix(.86,uCast.z,own),own,0.); }
 int gemLayer(vec3 p){ return 0; }
 void camera(vec2 uv, out vec3 o, out vec3 d, out vec2 range){ vec3 to=vec3(uv.x*uWordAt.y,(1.-uv.y)*uWordAt.y,0.); o=to+vec3(uWordAt.z,uWordAt.w,-300.); d=normalize(to-o); float l=length(to-o); range=vec2(l*.75,l*1.05); }
 float lampRay(vec3 p, vec3 l){ return 120.; }
@@ -89,14 +99,15 @@ const decals = {
     const cover = (i, x, y) => flat ? 1 : between(fade[0], fade[1], map.read(map.rim, (x+.5)/W*w, h-(y+.5)/H*h));
     let sum = 0, n = 0; for (let y = H-40; y < H-8; y++) for (let x = 8; x < 60; x++) { const i = ((H-1-y)*W+x)*4; sum += r.light[i]/r.light[i+3]; n++; }
     console.log(JSON.stringify(r.times), clusters.map(c => c.gems.length).join(' ')+' crystals, flat wall '+(sum/n).toFixed(4)+' = '+Math.round(Math.pow(tone(sum/n, gain), 1/2.2)*255)); gl.deleteTexture(texture);
-    return { [`-${W}x${H}.rgba`]:finished(r, { gain, cover }) };
+    return { [`-${W}x${H}.rgba`]:finished(r, { gain, cover }), [`-part-${W}x${H}.rgba`]:parts(r) };
   },
-  async word(text, { font='"Franklin Gothic Heavy"', caps=26, spacing=.02, margin=22, stand=7, edge=.35, made=.90, wear=0, scale=2, subs=4, lights=6, look=[-26, 30], gain=WHITE_GAIN, name='', smooth=3, fine=4 }={}) {
-    const map = wordMap(text, { font, caps, spacing, margin, smooth, scale:fine }), W = Math.round(map.width*scale), H = Math.round(map.height*scale);
+  async word(text, { font='"Franklin Gothic Heavy"', caps=26, spacing=.02, margin=22, stand=7, edge=.35, made=.90, wear=0, scale=2, subs=4, lights=6, look=[-26, 30], gain=WHITE_GAIN, name='', smooth=3, fine=4, shape='', field=18 }={}) {
+    const map = wordMap(text, { font, caps, spacing, margin, smooth, scale:fine, shape, field }), W = Math.round(map.width*scale), H = Math.round(map.height*scale);
     const setup = q => { wallLight(q); gl.uniform1f(q.at('uAspect'), W/H); gl.uniform4f(q.at('uWordAt'), map.width, map.height, look[0], look[1]); gl.uniform4f(q.at('uCast'), stand, edge, made, wear); gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, map.texture); gl.uniform1i(q.at('uWord'), 4); };
     const r = await trace(wordScene, W, H, { subs, lights, set:setup, calmer:[.5, .8/Math.sqrt(subs*lights), 2] }), rim = margin*.62;
     const cover = (i, x, y) => { const px = (x+.5)/scale, py = (y+.5)/scale, side = Math.min(px, py, map.width-px, map.height-py); return between(0, rim, side)*(1-between(margin*.58, margin*.96, map.read(px, py))); };
-    gl.deleteTexture(map.texture); return { [`${name || text.toLowerCase().replace(/\W+/g, '-')}-${W}x${H}.rgba`]:finished(r, { gain, cover, warm:made < .3 ? [1, 1, 1.0] : undefined }) };
+    gl.deleteTexture(map.texture); const file = name || text.toLowerCase().replace(/\W+/g, '-');
+    return { [`${file}-part-${W}x${H}.rgba`]:parts(r, true), [`${file}-${W}x${H}.rgba`]:finished(r, { gain, cover, warm:made < .3 ? [1, 1, 1.0] : undefined }) };
   },
   async slab({ width=2560, height=72, joint=480, scale=1, cloud=.046, subs=3, lights=5, gain=-1.0 }={}) {
     const W = width*scale, H = height*scale, setup = q => { wallLight(q); gl.uniform1f(q.at('uAspect'), W/H); gl.uniform1f(q.at('uCloud'), cloud); gl.uniform4f(q.at('uSlab'), width, height, joint, 0); };

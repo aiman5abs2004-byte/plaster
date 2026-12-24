@@ -54,6 +54,7 @@ struct Node {
     bool libraryDismissHook;
     bool fullscreenHook;
     bool xmbStyled;
+    bool cardWatched;
     unsigned char shellPasses;
     IUnknown* frameReceiver;
     // Cached ancestry (sidebar / fullscreen / tracklist). Theme passes ask these
@@ -301,18 +302,26 @@ HRESULT ActivateXaml(const wchar_t* className, REFIID iid, ComRef& result) {
 
 // ---- The look ------------------------------------------------------------------
 // White plaster walls with letters cast in the same plaster, black ash for whatever is
-// chosen, hard edges, and one slab of dark concrete at the bottom of the window.
+// chosen, hard edges, and one slab of dark concrete at the bottom of the window. In the dark
+// mode the walls are cast in dark plaster, and whatever is chosen is pale.
 #define SOLID(color) LR"(<SolidColorBrush xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Color=")" color LR"("/>)"
 constexpr wchar_t ClearSurface[] = SOLID(L"Transparent");
+// These belong to the pages and change with them; PagePaints in Browsing.h has both colours.
 constexpr wchar_t PlasterWall[] = SOLID(L"#FFEEEDEA");
 constexpr wchar_t PlasterFace[] = SOLID(L"#FFF7F6F4");
 constexpr wchar_t AshInk[] = SOLID(L"#FF151617");
 constexpr wchar_t DustInk[] = SOLID(L"#ff626160");          // 5.3 to 1 on the wall, 4.6 on a tile
+constexpr wchar_t BlockInk[] = SOLID(L"#F2F1EE");            // the sign left open in a block of ash
+constexpr wchar_t WallJoint[] = SOLID(L"#151617");           // the gap between two pieces of the wall
+constexpr wchar_t MenuFace[] = SOLID(L"#F7F6F4"), MenuEdge[] = SOLID(L"#fF151617");
+constexpr wchar_t PageTrack[] = SOLID(L"#40151617"), MiniTrack[] = SOLID(L"#42151617");
+// These are the same in both modes.
 constexpr wchar_t ConcreteFace[] = SOLID(L"#FF2B2B2C");
 constexpr wchar_t ConcreteEdge[] = SOLID(L"#FF5A5A5C");
 constexpr wchar_t PaleInk[] = SOLID(L"#FFF2F1EE");
 constexpr wchar_t PaleDustInk[] = SOLID(L"#FFA9A8A4");
 constexpr wchar_t PictureDustInk[] = SOLID(L"#FFD6D5D1");    // the same on a picture, which can be bright
+constexpr wchar_t CoalInk[] = SOLID(L"#ff151617");           // the sign in a pale block
 constexpr wchar_t BlockFont[] = L"Franklin Gothic Heavy,ms-appdata:///local/StudioFonts/ArchivoBlack-Regular.ttf#Archivo Black,ms-appx:///AMP.UI.Controls/Assets/SFHello.ttc#SF Hello";
 constexpr wchar_t PlainFont[] = L"ms-appx:///AMP.UI.Controls/Assets/SFHello.ttc#SF Hello";   // the app's own
 #define PIECES L"http://127.0.0.1:4189/plaster/"           // the cast words and the broken wall
@@ -386,6 +395,15 @@ HRESULT SetThemeResource(const Node& node, const wchar_t* property, const wchar_
     HRESULT hr = object->QueryInterface(__uuidof(IInspectable), reinterpret_cast<void**>(&inspectable.value));
     if (SUCCEEDED(hr)) hr = diagnostics->RegisterInstance(reinterpret_cast<IInspectable*>(inspectable.value), &handle);
     return SUCCEEDED(hr) ? tree->SetProperty(node.id, handle, index) : hr;
+}
+
+// The colour of a part, if it is a plain one.
+bool ReadPaint(InstanceHandle id, const wchar_t* property, Color& color) {
+    const GUID solidBrush = {0xb3865c31,0x37c8,0x55c1,{0x8a,0x72,0xd4,0x1c,0x67,0x64,0x2e,0x2a}};
+    ComRef element, brush, solid;
+    const UINT slot = FindBrush(id, property, element);
+    return slot && SUCCEEDED(Slot<GetObject>(element.value, slot)(element.value, &brush.value)) && brush.value && SUCCEEDED(brush.As(solidBrush, solid)) &&
+        SUCCEEDED(Slot<HRESULT (STDMETHODCALLTYPE*)(IUnknown*, Color*)>(solid.value, 6)(solid.value, &color));
 }
 
 void ClearPaint(const Node& node, const wchar_t* property) {
@@ -483,7 +501,7 @@ bool FindPart(InstanceHandle root, const wchar_t* name, REFIID iid, ComRef& part
     return SUCCEEDED(hr) && found.value && SUCCEEDED(found.As(iid, part));
 }
 
-// The pages are light and the bar is dark, whatever Windows is set to.
+// The pages are in the mode that was chosen and the bar is dark, whatever Windows is set to.
 enum : INT { ThemeLight = 1, ThemeDark = 2 };
 // TypedEventHandler<FrameworkElement, Object>
 constexpr GUID ThemeChangeHandler = {0x53876073,0xbe4f,0x5dac,{0x9a,0xe0,0x01,0x5d,0xb6,0xe4,0x0c,0x74}};
@@ -575,9 +593,12 @@ void PostArtworkCommand(InstanceHandle browserId, PCWSTR command) {
     PostToCore(core.value, command);
 }
 
-// Takes text only, and only from the one page it is meant for.
+// Takes text only, and only from the one page it is meant for. What stands behind a question
+// mark in the page's address does not matter.
 bool ReadPageMessage(IUnknown* args, const wchar_t* address, std::wstring& message) {
-    if (ReadString(args, 6) != address) return false;
+    const std::wstring sender = ReadString(args, 6);
+    const size_t length = wcslen(address);
+    if (sender.compare(0, length, address) || (sender.size() > length && sender[length] != L'?')) return false;
     message = ReadString(args, 8);
     return !message.empty();
 }
@@ -1326,6 +1347,10 @@ void AddMiniFloatButton(Node& node) {
         FontFamily="Franklin Gothic Heavy" Background="#FFF7F6F4" BorderBrush="#FF151617" BorderThickness="1"
         Visibility="Collapsed" Opacity="0" Content="3D" AutomationProperties.Name="Show floating 3D artwork">
         <Button.OpacityTransition><ScalarTransition Duration="0:0:0.16"/></Button.OpacityTransition></Button>)",&button);
+    if (SUCCEEDED(hr)) {
+        PutBrush(button,L"Background",SharedObject(PlasterFace));
+        for (const auto* part : {L"Foreground",L"BorderBrush"}) PutBrush(button,part,SharedObject(AshInk));
+    }
     const GUID buttonBaseId = {0x65714269,0x2473,0x5327,{0xa6,0x52,0x0e,0xa6,0xbc,0xe7,0xf4,0x03}};
     ComRef control;
     if (SUCCEEDED(hr)) hr = GetInterface(button,buttonBaseId,&control.value);
@@ -1482,7 +1507,7 @@ void CALLBACK Apply(HWND, UINT, UINT_PTR id, DWORD);
 #include "Browsing.h"
 
 // ---- One pass over everything the app has on screen ------------------------------------
-// Questions, the mini player and the page of the full-screen player are light as well.
+// Questions, the mini player and the windows of their own are in the mode of the pages as well.
 void StyleOtherPage(Node& node) {
     if (node.xmbStyled) return;
     const bool dialog = !wcscmp(node.type, L"Microsoft.UI.Xaml.Controls.ContentDialog"), mini = !wcscmp(node.type, L"AMP.UI.Views.MiniPlayerView");
@@ -1495,8 +1520,8 @@ void StyleOtherPage(Node& node) {
         InkWindowButtons(WindowOf(node.id));
         return;
     }
-    SetThemeOf(node.id, ThemeDark);
-    Log(mini ? L"mini-plaster" : L"dialog-plaster", &node, SetThemeOf(node.id, ThemeLight));
+    SetThemeOf(node.id, PagesDark() ? ThemeLight : ThemeDark);
+    Log(mini ? L"mini-plaster" : L"dialog-plaster", &node, SetThemeOf(node.id, PagesTheme()));
     if (mini) TintCaption(WindowOf(node.id));
 }
 
@@ -1664,7 +1689,8 @@ void MiniViewSwitched(InstanceHandle, unsigned) {
 // there is a new one each time it shows.
 HRESULT PaintMiniBlank() {
     const Node* node = Find(miniBlank.cover);
-    return !node ? E_FAIL : SetXaml(*node, L"Background", LR"(<ImageBrush xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Stretch="UniformToFill" ImageSource=")" PIECES LR"(cover.png"/>)");
+    return !node ? E_FAIL : SetXaml(*node, L"Background", (LR"(<ImageBrush xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Stretch="UniformToFill" ImageSource=")" +
+        PieceFile(L"cover", PagesDark()) + L"\"/>").c_str());
 }
 void CALLBACK MiniSettled(HWND, UINT, UINT_PTR id, DWORD) {
     KillTimer(nullptr, id);
@@ -1764,7 +1790,7 @@ void LiftVeil(bool song, bool settled, bool empty) {
 
 void StyleBrowsingNode(Node& node) {
     ConnectLibraryTiles(node);
-    if (IsXmbNode(node)) return;
+    if (IsXmbNode(node)) { PaintJoint(node); return; }
     if (xmb.ready) ++node.shellPasses;
     StyleSlider(node);
     StyleSeekLine(node);
@@ -1842,8 +1868,7 @@ void CALLBACK Apply(HWND, UINT, UINT_PTR id, DWORD) {
     timer = 0;
     const auto passStart = std::chrono::steady_clock::now();
     const auto spent = [&] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - passStart).count(); };
-    RestyleAppResources();
-    DarkStage();      // the player's first instant needs its wall at once, dark or light
+    RestyleAppResources();      // reads the mode too: the player's first instant needs its wall at once, dark or light
     UpdateLibraryPage();
     UpdateXmbShell();
     for (auto& node : nodes) {

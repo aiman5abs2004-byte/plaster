@@ -7,6 +7,49 @@ const quiet = matchMedia('(prefers-reduced-motion: reduce)');
 const undo = [];      // what has to be taken back when the theme goes
 const make = (tag, props = {}, ...inside) => { const e = Object.assign(document.createElement(tag), props); for (const [k, v] of Object.entries(props.set || {})) e.setAttribute(k, v); e.append(...inside); return e; };
 
+// ---- Dark and light ------------------------------------------------------------------------
+// One mode for the whole app: these pages, the room of the full-screen player and the mini player. The
+// room's own page keeps the choice under the same name (gallery.js). Until somebody chooses, Windows does.
+const isMode = value => value === 'dark' || value === 'light', night = matchMedia('(prefers-color-scheme: dark)');
+const chosenMode = () => { try { const kept = localStorage.getItem('studio-mode'); return isMode(kept) ? kept : null; } catch { return null; } };
+let mode = chosenMode() || (night.matches ? 'dark' : 'light'), worn = mode, turns = false, turnLater = 0;
+const turned = new Set();       // the player and the mini player hear here that the pages have changed
+// Every piece of plaster there is as a picture for each mode. The others are only loaded when they are needed.
+const pieces = { [mode]:[] }, address = (name, mode) => `${BASE}${mode === 'dark' ? 'dark/' : ''}${name.replace('mode', mode === 'dark' ? 'sun' : 'moon')}.png`;
+function piece(className, name, width) { const img = make('img', { className, alt:'', src:address(name, mode) }); img.dataset.piece = name; if (width) img.style.width = width+'px'; pieces[mode].push(img); return img; }
+const piecesFor = mode => pieces[mode] ||= pieces[worn].map(old => { const img = old.cloneNode(); img.src = address(old.dataset.piece, mode); return img; });
+const settle = images => Promise.race([Promise.allSettled(images.map(img => img.decode())), wait(900)]), lacking = images => images.some(img => img.complete && !img.naturalWidth);
+function wear(next) {
+  if (next !== worn) { const from = pieces[worn]; piecesFor(next).forEach((img, i) => from[i].replaceWith(img)); worn = next; }
+  mark('mode', next); modeSign.setAttribute('aria-label', next === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
+  for (const tell of turned) tell(next);
+}
+// Whatever fades by itself would come after the rest. The player has its own time for the inks of its room.
+function hold(ms) { const still = make('style', { textContent:'*:not(#studio-stage, #studio-stage *), ::before, ::after { transition:none !important; }' }); root.append(still); setTimeout(() => still.remove(), ms); return still; }
+// A window as it was fades into the window as it is.
+function cross(doc, change) {
+  if (quiet.matches || doc.hidden || root.dataset.light || !doc.startViewTransition) return change();
+  const fade = doc.startViewTransition(change); fade.ready.catch(() => {}); return fade.finished.catch(() => {});
+}
+// One turn ends before the next begins, so however fast somebody presses, the window never flashes.
+async function turnPages() {
+  clearTimeout(turnLater); if (turns) return; turns = true;
+  while (root.dataset.mode && root.dataset.mode !== mode) {
+    const next = mode, images = piecesFor(next);
+    await settle(images);
+    if (next !== mode) continue;
+    if (!root.dataset.mode) break;
+    if (lacking(images)) { delete pieces[next]; mode = worn; break; }      // without its pictures the wall would lose its words
+    const change = () => { hold(120); wear(next); }, began = performance.now();
+    if (root.dataset.stage) change(); else await cross(document, change);
+    await wait(began+420-performance.now());
+  }
+  turns = false;
+}
+function follow(next=mode, later=0) { mode = next; clearTimeout(turnLater); if (later) { piecesFor(next); turnLater = setTimeout(turnPages, later); } else turnPages(); }
+function chooseMode(next, later) { try { localStorage.setItem('studio-mode', next); } catch {} follow(next, later); }
+const otherMode = () => mode === 'dark' ? 'light' : 'dark';
+
 // ---- Spotify's own services ---------------------------------------------------------
 function findPlatform() {
   const main = document.getElementById('main'), key = main && Object.keys(main).find(k => k.startsWith('__reactContainer')), stack = key ? [main[key]] : [];
@@ -28,7 +71,7 @@ const service = name => { const registry = platform.getRegistry(), key = [...reg
 // selector and the matching colour of the plaster; twins come later, so they win.
 const twins = new Map();
 const INKS = /^(color|fill|stroke|caret-color|text-decoration-color|-webkit-text-fill-color)$/, FACES = /^background(-color|-image)?$/, LINES = /^(border|outline|column-rule).*color$/;
-const ASH = 'var(--ink)', DUST = 'var(--ink-2)', PALE = [242, 241, 238], WALL = [238, 237, 234];
+const [ASH, DUST, ON, WALL, FACE, TILE, LOW, HIGH, MID, LINE] = ['ink', 'ink-2', 'rgb-on', 'rgb-wall', 'rgb-face', 'rgb-tile', 'rgb-low', 'rgb-high', 'rgb-mid', 'rgb-line'].map(name => `var(--${name})`);
 const COLOUR = /rgba?\([^()]*\)|#[0-9a-f]{3,8}\b|\b(?:white|black)\b/gi;
 function read(text) {
   if (/^white$/i.test(text)) return [255, 255, 255, 1];
@@ -45,10 +88,10 @@ function turn(text, kind, fades, veil, dot) {
   if (b === high && b > 190 && r < 100 && (kind === 'line' || dot)) return say(ASH, a);      // Spotify's blue: a ring around what has the focus, a dot on what is new
   if (colourful > .1 && !green) return text;
   if (green) return say(ASH, a);
-  if (kind === 'ink') return light > .84 ? a < .95 && a > .45 ? say(DUST) : say(ASH, a) : light > .45 ? say(DUST, a) : light < .22 ? say(PALE, a) : say([126, 125, 122], a);
-  if (kind === 'line') return light > .84 ? say(ASH, a) : light > .3 ? say([123, 122, 120], a) : a < .95 ? text : say([207, 206, 202]);
-  if (a < .95) return light > .5 ? say(ASH, a < .6 ? a*.45+.03 : a) : fades ? say(WALL, a) : veil && light < .1 && a > .4 ? say([21, 22, 23], a*.55) : text;      // a veil of black over a picture stays, over the whole window it is thin
-  return light < .085 ? say(WALL) : light < .13 ? say([247, 246, 244]) : light < .3 ? say([227, 226, 222]) : light < .6 ? say([207, 206, 202]) : light > .84 ? say(ASH) : say([92, 93, 94]);
+  if (kind === 'ink') return light > .84 ? a < .95 && a > .45 ? say(DUST) : say(ASH, a) : light > .45 ? say(DUST, a) : light < .22 ? say(ON, a) : say(MID, a);
+  if (kind === 'line') return light > .84 ? say(ASH, a) : light > .3 ? say(LINE, a) : a < .95 ? text : say(LOW);
+  if (a < .95) return light > .5 ? a < .6 ? `rgb(var(--over) / calc(var(--over-by) * ${+(a*.45+.03).toFixed(3)}))` : say(ASH, a) : fades ? say(WALL, a) : veil && light < .1 && a > .4 ? say([21, 22, 23], a*.55) : text;      // a veil of black over a picture stays, over the whole window it is thin
+  return light < .085 ? say(WALL) : light < .13 ? say(FACE) : light < .3 ? say(TILE) : light < .6 ? say(LOW) : light > .84 ? say(ASH) : say(HIGH);
 }
 function kindOf(name) {
   if (INKS.test(name)) return 'ink'; if (FACES.test(name) || name === 'background') return 'face'; if (LINES.test(name) || /^(border|outline)(-(top|right|bottom|left|block|inline)(-(start|end))?)?$/.test(name)) return 'line'; if (name === 'box-shadow') return 'shadow';
@@ -77,7 +120,7 @@ function twinOf(rules) {
           const [name, value] = found; done.add(name);
           if (value.length > 1500 || (name === 'background-image' && !value.includes('gradient'))) continue;
           let next;
-          if (kind === 'shadow' && !value.includes('inset') && /\b([89]|[1-9]\d+)px/.test(value)) next = '0 1px 3px rgba(21, 22, 23, .22)';      // a picture lies on the wall, it does not float
+          if (kind === 'shadow' && !value.includes('inset') && /\b([89]|[1-9]\d+)px/.test(value)) next = 'var(--lies)';      // a picture lies on the wall, it does not float
           else {
             const stops = kind === 'face' && value.includes('gradient') ? value.match(COLOUR) || [] : [];
             const fades = stops.some(c => { const v = read(c); return v && v[3] > .95 && Math.max(v[0], v[1], v[2]) < 50; });
@@ -99,7 +142,7 @@ function twinOf(rules) {
 }
 // Reading all these rules takes a slow PC a third of a second, and they only change with Spotify
 // itself, so the result is kept. MIX goes up whenever the code above gives other colours.
-const MIX = 3, KEPT = 'studio-twins', edition = `${navigator.userAgent.match(/Spotify\/[\d.]+/)?.[0]} ${MIX}`;
+const MIX = 5, KEPT = 'studio-twins', edition = `${navigator.userAgent.match(/Spotify\/[\d.]+/)?.[0]} ${MIX}`;
 let kept = null, keeping = 0; try { kept = JSON.parse(localStorage.getItem(KEPT)); } catch {} if (kept?.edition !== edition) kept = { edition, texts:{} };
 const keepTwins = () => { try { localStorage.setItem(KEPT, JSON.stringify(kept)); } catch {} };
 function twinText(sheet, rules) {
@@ -133,14 +176,16 @@ const WORD_OF = [[/^\/$/, 'home'], [/^\/genre\/0JQ5DAqbMKFz6FAsUtgAab/, 'new'], 
 const mark = (name, value) => { if (value === undefined || value === '') delete root.dataset[name]; else if (root.dataset[name] !== value) root.dataset[name] = value; };
 const wait = ms => new Promise(done => setTimeout(done, ms));
 const query = (selector, within=document) => within.querySelector(selector);
-const wall = make('div', { id:'studio-wall', set:{ 'aria-hidden':'true' } }, make('img', { className:'page-break', src:BASE+'page-break.png' }), make('img', { className:'shelf-break', src:BASE+'shelf-break.png' }));
+const wall = make('div', { id:'studio-wall', set:{ 'aria-hidden':'true' } }, piece('page-break', 'page-break'), piece('shelf-break', 'shelf-break'));
 function cast(name, label, width, folder, press) {      // a word of plaster: pale, and ash when it is chosen
   const button = make('button', { type:'button', set:{ 'aria-label':label, 'data-word':name } });
-  button.append(...['cast', 'ash', 'shade'].map(kind => { const img = make('img', { className:kind, src:`${BASE}${folder}-${kind === 'cast' ? '' : 'ash-'}${name}.png`, alt:'' }); img.style.width = width+'px'; return img; }));
+  button.append(...['cast', 'ash', 'shade'].map(kind => piece(kind, `${folder}-${kind === 'cast' ? '' : 'ash-'}${name}`, width)));
   button.addEventListener('click', () => press(name, button));
   return button;
 }
-const rail = make('nav', { id:'studio-rail', set:{ 'aria-label':'Pages' } }, ...WORDS.map(([id, label, width]) => { const b = cast(id, label, width, 'word', pressWord); b.style.width = width-4+'px'; return b; }));
+const inRow = (id, label, width, press) => { const b = cast(id, label, width, 'word', press); b.style.width = width-4+'px'; return b; };
+const modeSign = inRow('mode', '', 68, () => chooseMode(otherMode())), hint = make('div', { id:'studio-hint', textContent:'Dark or light mode', set:{ 'aria-hidden':'true' } });
+const rail = make('nav', { id:'studio-rail', set:{ 'aria-label':'Pages' } }, ...WORDS.map(([id, label, width]) => inRow(id, label, width, pressWord)), modeSign);
 const SHELF = [['recently-added', 'Recently added', 857], ['artists', 'Artists', 449], ['albums', 'Albums', 456], ['songs', 'Songs', 397]];
 const shelf = make('nav', { id:'studio-shelf', set:{ 'aria-label':'Library' } }, ...SHELF.map(([id, label, width]) => cast(id, label, width, 'shelf', pressShelf)),
   make('button', { type:'button', className:'back', textContent:'Back', onclick:() => openShelf(false) }));
@@ -278,10 +323,9 @@ function parts() {
 let picture = '';
 const pictureEnd = new ResizeObserver(() => { const block = pictureEnd.block, page = block?.closest('[data-testid="artist-page"]'); if (page) page.style.setProperty('--picture-end', Math.round(block.getBoundingClientRect().bottom-page.getBoundingClientRect().top+26)+'px'); });
 function dressArtist() {
-  const block = root.dataset.page === 'artist' ? query('[data-testid="artist-page"] > div > div:not([data-testid="entity-header"]) > .contentSpacing > div:first-child') : null;
-  if (block !== pictureEnd.block) { pictureEnd.disconnect(); pictureEnd.block = block; if (block) { block.classList.add('studio-pale'); pictureEnd.observe(block); } }
   const page = root.dataset.page === 'artist' && query('[data-testid="artist-page"]'), layer = page && query('#main-view .before-scroll-node [data-testid="background-image"]');
-  const next = layer ? layer.style.backgroundImage : '';
+  const next = layer ? layer.style.backgroundImage : '', block = next ? query('[data-testid="artist-page"] > div > div:not([data-testid="entity-header"]) > .contentSpacing > div:first-child') : null;
+  if (block !== pictureEnd.block) { pictureEnd.disconnect(); pictureEnd.block?.classList.remove('studio-pale'); pictureEnd.block = block; if (block) { block.classList.add('studio-pale'); pictureEnd.observe(block); } }      // without a picture the songs stand on the wall
   if (next === picture) return;
   picture = next; mark('picture', next ? 'loads' : ''); if (!next) return;
   const url = next.slice(next.indexOf('(')+1, next.lastIndexOf(')')).replace(/["']/g, ''), image = new Image(), done = () => { if (picture === next) { root.style.setProperty('--studio-picture', next); mark('picture', '1'); } };
@@ -358,15 +402,16 @@ const watch = (target, options, fn) => { const o = new MutationObserver(fn); o.o
 const load = name => new Promise(done => { const s = make('script', { src:`/studio/spotify/${name}.js?${studio.version}`, onload:done, onerror:done }); s.dataset.studioFile = 1; document.head.append(s); });
 function start() {
   // What is there already takes its new shape at once instead of fading into it.
-  const still = make('style', { textContent:'*, ::before, ::after { transition:none !important; }' }); root.append(still); setTimeout(() => still.remove(), 120); undo.push(() => still.remove());
-  root.classList.add('studio');
+  const still = hold(120); undo.push(() => still.remove());
+  root.classList.add('studio'); wear(mode); undo.push(() => clearTimeout(turnLater)); on(night, 'change', () => { if (!chosenMode()) follow(night.matches ? 'dark' : 'light'); });
+  if (mode === 'dark') settle(pieces.dark).then(() => { if (worn === 'dark' && lacking(pieces.dark)) follow('light'); });
   if ((navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) < 4) mark('light', '1');
   adopt(); recolour();
   undo.push(() => { document.adoptedStyleSheets = document.adoptedStyleSheets.filter(s => !ours.has(s)); clearTimeout(keeping); });
   const sheets = new MutationObserver(list => { for (const m of list) for (const e of m.addedNodes) if (e.tagName === 'LINK' && e.rel === 'stylesheet') e.addEventListener('load', recolour, { once:true }); recolour(); });
   sheets.observe(document.head, { childList:true });
   undo.push(() => sheets.disconnect());
-  if (!wall.isConnected) document.body.prepend(wall, rail); document.getElementById('main').before(ownPage, shelf); document.body.append(signs, dots); shelf.inert = true;
+  if (!wall.isConnected) document.body.prepend(wall, rail, hint); document.getElementById('main').before(ownPage, shelf); document.body.append(signs, dots); shelf.inert = true;
   player = service('PlayerAPI'); playback = service('PlaybackAPI');
   heed(player.getEvents()._emitter, 'update', playing); heed(playback.getEvents()._emitter, 'volume', loud); heed(playback.getEvents()._emitter, 'muted_changed', loud); playing(); loud();
   undo.push(history.listen((a, b) => a.location ? moved(a.location, a.action) : moved(a, b)));
@@ -386,27 +431,27 @@ function start() {
 }
 function stop() {
   if (own === 'playlists' && library().wide) library().buttons.at(-1).click();
-  root.classList.remove('studio'); for (const e of [wall, rail, ownPage, shelf, signs, dots]) e.remove();
+  root.classList.remove('studio'); for (const e of [wall, rail, hint, ownPage, shelf, signs, dots]) e.remove();
   for (const back of undo.splice(0).reverse()) try { back(); } catch {}
-  for (const name of ['word', 'page', 'results', 'own', 'shelf', 'playing', 'shuffle', 'repeat', 'volume', 'ad', 'slab', 'picture', 'cover', 'near', 'light', 'ready', 'stage', 'full', 'plain', 'ink', 'mini']) delete root.dataset[name];
+  for (const name of ['mode', 'word', 'page', 'results', 'own', 'shelf', 'playing', 'shuffle', 'repeat', 'volume', 'ad', 'slab', 'picture', 'cover', 'near', 'light', 'ready', 'stage', 'full', 'plain', 'ink', 'mini']) delete root.dataset[name];
   for (const name of ['studioArea', 'studioTiles', 'studioWord']) document.querySelectorAll(`[data-${name.replace(/[A-Z]/g, c => '-'+c.toLowerCase())}]`).forEach(e => delete e.dataset[name]);
   pictureEnd.disconnect(); document.querySelectorAll('.studio-pale').forEach(e => e.classList.remove('studio-pale')); query('[data-testid="artist-page"]')?.style.removeProperty('--picture-end');
   if (history?.location.pathname.startsWith('/studio/')) history.replace('/');      // that page was mine
   if (window.__studioTheme === studio) delete window.__studioTheme;
   for (const name of ['--cover', '--studio-cover', '--studio-picture', '--picture-end']) root.style.removeProperty(name); if (!root.getAttribute('style')) root.removeAttribute('style');
 }
-const studio = window.__studioTheme = { stop, service, twins, make, mark, root, query, wait, go, on, heed, undo, pages, quiet, slab, slabs, playing, openShelf, BASE, EASE, helper:window.__studio?.helper || '',
-  version:(document.currentScript?.src.split('?')[1] || '1'), get player() { return player; }, get playback() { return playback; }, get history() { return history; }, get platform() { return platform; }, info:on => { info = on; slab(); } };
+const studio = window.__studioTheme = { stop, service, twins, make, mark, root, query, wait, go, on, heed, undo, pages, quiet, slab, slabs, playing, openShelf, chooseMode, otherMode, follow, turned, cross, BASE, EASE, helper:window.__studio?.helper || '',
+  version:(document.currentScript?.src.split('?')[1] || '1'), get mode() { return mode; }, get player() { return player; }, get playback() { return playback; }, get history() { return history; }, get platform() { return platform; }, info:on => { info = on; slab(); } };
 // Spotify builds its page bit by bit. As long as its window is empty the wall and the words stand
 // there alone; the rest comes in the moment the parts it needs are there, before they are painted.
 const there = () => query('[data-testid="root"] > div') && mainView();
-const bare = make('style', { textContent:'html, body { background:#EEEDEA !important; }' });
+const bare = make('style', { textContent:`html, body { background:${mode === 'dark' ? '#4C4A48' : '#EEEDEA'} !important; }` });
 let styled = false, early = false, filled = 0, failed = 0;
 function before(on) {
   if (!on || early) bare.remove(); else if (!bare.isConnected) root.append(bare);
   on = on && styled && Boolean(document.body); if (on === early) return; early = on;
-  if (on) { adopt(); root.classList.add('studio'); ink('home'); rail.inert = true; document.body.prepend(wall, rail); bare.remove(); }
-  else { root.classList.remove('studio'); mark('word', ''); rail.inert = false; wall.remove(); rail.remove(); }
+  if (on) { adopt(); root.classList.add('studio'); wear(mode); ink('home'); rail.inert = true; document.body.prepend(wall, rail, hint); bare.remove(); }
+  else { root.classList.remove('studio'); mark('word', ''); mark('mode', ''); rail.inert = false; wall.remove(); rail.remove(); hint.remove(); }
 }
 function begin() {
   if (platform) return;

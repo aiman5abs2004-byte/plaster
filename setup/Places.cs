@@ -7,7 +7,7 @@ using Microsoft.Win32;
 
 static class Places
 {
-    public const string Name = "Plaster", Version = "1.1.0", Helper = "Studio Helper.exe", Panel = "Plaster.exe", Setup = "PlasterSetup.exe";
+    public const string Name = "Plaster", Version = "1.2.0", Helper = "Studio Helper.exe", Panel = "Plaster.exe", Setup = "PlasterSetup.exe";
 
     // Tests put everything into a folder of their own and leave the PC alone.
     static readonly string test = Environment.GetEnvironmentVariable("PLASTER_TEST");

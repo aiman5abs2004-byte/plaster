@@ -17,6 +17,7 @@ void ReceiveFullscreenFormat(const wchar_t* format);
 void ReceiveArtworkFinish(const wchar_t* selection);
 void InkStage(bool pale, bool slowly = false);
 void ShowModeSign();
+void TurnPages(unsigned wait);
 void ForgetLyricSheet();
 void ShowStage();
 void HideNativeCover(bool hide);
@@ -26,9 +27,10 @@ void PostToStage(const wchar_t* message) {
 }
 
 // ---- Dark and light ----
-// The page keeps the choice and draws both rooms. The app follows with its writing and with the
-// bare wall, which is all there is before the page's first picture. For that moment it remembers
-// the last mode; before there is one it goes by Windows' own setting, just as the page does.
+// One mode for the whole app. The button in the row of words and the one in the player both end in
+// ChooseMode. Before anybody has chosen it goes by Windows' own setting. The player's page draws
+// both rooms; the app adds its writing and the bare wall, which is all there is before the page's
+// first picture.
 constexpr wchar_t StageWall[] = SOLID(L"#ffeeedea");
 constexpr wchar_t ModeKey[] = L"Software\\Plaster", ModeValue[] = L"DarkPlayer";
 struct StageMode { bool known = false, dark = false; };
@@ -59,14 +61,17 @@ bool DarkStage() {
     PaintStageWall();
     return stageMode.dark;
 }
-void ReceiveStageMode(bool dark) {
+void TellStageMode() { PostToStage(DarkStage() ? L"stage-mode:dark" : L"stage-mode:light"); }
+void ChooseMode(bool dark, bool inPlayer) {
     if (DarkStage() != dark) {
         stageMode.dark = dark;
         const DWORD value = dark;
         const auto kept = RegSetKeyValueW(HKEY_CURRENT_USER, ModeKey, ModeValue, REG_DWORD, &value, sizeof(value));
         PaintStageWall();
         if (!stage.shown) InkStage(dark);       // later on the page says when the room has turned
-        Log(dark ? L"player-dark" : L"player-light", Find(stage.page), HRESULT_FROM_WIN32(kept));
+        Log(dark ? L"mode-dark" : L"mode-light", Find(stage.page), HRESULT_FROM_WIN32(kept));
+        if (!inPlayer) TellStageMode();
+        TurnPages(inPlayer ? 1200 : 0);         // the pages behind an open player wait until its room has turned
     }
     ShowModeSign();
 }
@@ -100,6 +105,7 @@ public:
             stage.listening = true;
             stage.layout[0] = 0;
             stage.lyrics = stage.record = -1;
+            TellStageMode();
             ForgetLyricSheet();
             if (!timer) timer = SetTimer(nullptr, 0, 10, Apply);
         } else if (message == L"stage-ready") {
@@ -111,7 +117,7 @@ public:
         else if (starts(L"studio-format:")) ReceiveFullscreenFormat(message.c_str() + 14);
         else if (starts(L"studio-selected:")) ReceiveArtworkFinish(message.c_str() + 16);
         else if (starts(L"stage-ink:")) InkStage(message == L"stage-ink:pale", true);
-        else if (starts(L"studio-mode:")) ReceiveStageMode(message == L"studio-mode:dark");
+        else if (starts(L"studio-mode:")) ChooseMode(message == L"studio-mode:dark", true);
         else if (message == L"stage-unavailable") stage.giveUpAt = 0;
         else KeepCustomization(message);
         return S_OK;
@@ -138,7 +144,7 @@ bool StartStage(const Node& part) {
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Name="StudioStage"
         Grid.RowSpan="16" Grid.ColumnSpan="16" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
         Opacity="0" IsHitTestVisible="False" IsTabStop="False" DefaultBackgroundColor=")") + (DarkStage() ? L"#FF4C4A48" : L"#FFEEEDEA") + LR"("
-        AutomationProperties.AccessibilityView="Raw" Source="http://127.0.0.1:4189/gallery.html"/>)").c_str(), &stage.page);
+        AutomationProperties.AccessibilityView="Raw" Source=")" + StageAddress + (DarkStage() ? L"?mode=dark" : L"?mode=light") + L"\"/>").c_str(), &stage.page);
     if (SUCCEEDED(hr)) hr = ListenToPage(stage.page, new (std::nothrow) StageReceiver(stage.page));
     if (SUCCEEDED(hr)) hr = AppendToPanel(root->id, stage.page, true);
     Log(L"stage", root, hr);

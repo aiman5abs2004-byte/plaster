@@ -22,7 +22,8 @@ function Check([string]$what, $ok) { if ($ok) { "ok    $what" } else { $script:b
 function Run([string]$exe, [string[]]$with) { $from = $watch.ElapsedMilliseconds; $p = Start-Process -FilePath $exe -ArgumentList $with -PassThru -RedirectStandardError "$Folder\Temp\said.txt"; $null = $p.Handle; if (!$p.WaitForExit(30000)) { throw 'takes too long' }; $script:last = $watch.ElapsedMilliseconds-$from; $script:said = Get-Content "$Folder\Temp\said.txt" -Raw; $script:code = $p.ExitCode }
 function Answers { for ($i = 0; $i -lt 40; $i++) { try { return (Invoke-WebRequest "http://127.0.0.1:$Port/gallery.html" -UseBasicParsing -TimeoutSec 1).StatusCode -eq 200 } catch { Start-Sleep -Milliseconds 50 } }; $false }
 function Quiet { for ($i = 0; $i -lt 20; $i++) { $c = New-Object Net.Sockets.TcpClient; try { $c.Connect('127.0.0.1', $Port); Start-Sleep -Milliseconds 100 } catch { return $true } finally { $c.Close() } }; $false }
-function Until([double]$seconds, [scriptblock]$ok) { $to = $watch.ElapsedMilliseconds+$seconds*1000; while (!(& $ok)) { if ($watch.ElapsedMilliseconds -gt $to) { return $false }; Start-Sleep -Milliseconds 100 }; $true }
+# While an update goes in, a file can be missing for an instant. Then the answer is: not yet.
+function Until([double]$seconds, [scriptblock]$ok) { $to = $watch.ElapsedMilliseconds+$seconds*1000; while (!$(try { & $ok } catch { $false })) { if ($watch.ElapsedMilliseconds -gt $to) { return $false }; Start-Sleep -Milliseconds 100 }; $true }
 function Link([string]$name) { if (Test-Path -LiteralPath (Join-Path $menu "$name.lnk")) { $l = (New-Object -ComObject Shell.Application).NameSpace($menu).ParseName("$name.lnk").GetLink; "$($l.Path)|$($l.Arguments)" } }
 function Helper([string[]]$with) { if ($with) { Start-Process "$root\Studio Helper.exe" $with } else { Start-Process "$root\Studio Helper.exe" } }
 function Stop-Helper { Start-Process "$root\Studio Helper.exe" '--stop' -Wait; [void](Quiet) }
