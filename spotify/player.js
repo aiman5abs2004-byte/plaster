@@ -91,27 +91,35 @@ const low = make('div', { className:'low' }, make('div', { className:'title' }, 
   make('div', { className:'line' }, gone, line, left),
   make('div', { className:'row' }, make('div', { className:'loud' }, keys.volume, make('div', { className:'slab' }, level)), keys.more, make('div', { className:'keys' }, keys.shuffle, keys.back, keys.play, keys.next, keys.repeat), keys.lyrics));
 const focusKey = button('focus', 'Toggle focus mode', () => focus(!stage.focus), drawn(16, 16, '<path d="M1 5V1h4M11 1h4v4M15 11v4h-4M5 15H1v-4"/>'));
-const modeKey = button('mode', 'Dark or light mode', () => { S.chooseMode(S.otherMode(), 1300); turnRoom(S.mode); }, drawn(18, 18, '<path class="solid moon" d="M7.5,1.8A7.6,7.6 0 1 0 16.12,10.95A6.3,6.3 0 0 1 7.5,1.8Z"/><path class="solid sun" d="M5.3,9A3.7,3.7 0 1 1 12.7,9A3.7,3.7 0 1 1 5.3,9ZM14.9,10L17.9,10L17.9,8L14.9,8ZM12.46,13.88L14.59,16L16,14.59L13.88,12.46ZM8,14.9L8,17.9L10,17.9L10,14.9ZM4.12,12.46L2,14.59L3.41,16L5.54,13.88ZM3.1,8L0.1,8L0.1,10L3.1,10ZM5.54,4.12L3.41,2L2,3.41L4.12,5.54ZM10,3.1L10,0.1L8,0.1L8,3.1ZM13.88,5.54L16,3.41L14.59,2L12.46,4.12Z"/>'));
-const customizeKey = button('customize', 'Customize artwork', () => openStones(slate.inert), drawn(16, 14, '<path class="solid" d="M0 2H9V0h4v2h3v2h-3v2H9V4H0zM0 10h3V8h4v2h9v2H7v2H3v-2H0z"/>'));
+const modeKey = button('mode', 'Theme and colour', () => { openStones(false); colours.toggle(); }, drawn(18, 18, '<path class="solid" fill-rule="evenodd" d="M9 1A8 8 0 1 1 9 17 8 8 0 0 1 9 1zM9 3V15A6 6 0 0 0 9 3z"/>'));
+const colours = S.plasterMenu(modeKey, id => { S.chooseMode(id, 1300); turnRoom(S.mode); });
+const customizeKey = button('customize', 'Customize artwork', () => { colours.close(); openStones(slate.inert); }, drawn(16, 14, '<path class="solid" d="M0 2H9V0h4v2h3v2h-3v2H9V4H0zM0 10h3V8h4v2h9v2H7v2H3v-2H0z"/>'));
 const top = make('div', { className:'top' }, modeKey, customizeKey,
   button('smaller', 'Leave full screen', () => fill(!document.fullscreenElement), drawn(16, 16, '<path class="in" d="M10 1v5h5M6 15v-5H1M10 6l5-5M6 10l-5 5"/><path class="out" d="M10 1h5v5M6 15H1v-5M15 1l-5 5M1 15l5-5"/>')),
   button('leave', 'Close', () => close(), drawn(16, 16, '<path d="M2 2l12 12M14 2L2 14"/>')));
 
-// Dark or light: theme.js keeps the mode for the whole app. Here the room turns at once and the hidden pages
+// The plaster: theme.js keeps the choice for the whole app. Here the room turns at once and the hidden pages
 // follow when it is done; a room that is only kept for the next time is built again instead.
-function write(ink) { stage.box.dataset.ink = ink; mark('ink', ink); }
-function turnRoom(mode) {
-  if (!stage || stage.box.dataset.mode === mode) return;
-  if (!stage.open && stage.listens) return remove();
-  stage.box.dataset.mode = mode; modeKey.setAttribute('aria-label', mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
-  say('stage-mode:'+mode); if (!stage.ready) write(mode === 'dark' ? 'pale' : 'dark');
+// The room says which ink its walls need just now, and in which colour they are cast; the pages may still have another.
+const INKS = { dark:'--on:#151617; --on-dust:#5C5B59; --on-track:#15161742; --on-block:#F2F1EE; ', pale:'--on:#F2F1EE; --on-dust:#BDBCB8; --on-track:#F2F1EE54; --on-block:#151617; ' }, SLABS = '--face:#F7F6F4; --ash:#151617; --concrete:#2B2B2C; --concrete-edge:#5A5A5C; --pale:#F2F1EE; ';
+function write(said) {
+  const [ink, id='light'] = said.split(':'), mode = stage.box.dataset.stone;
+  stage.box.dataset.ink = ink; mark('ink', ink); stage.box.style.cssText = S.coat(INKS[ink]+SLABS, id)+S.coat(`background:${window.plasterColours.dark(mode) ? '#4C4A48' : '#EEEDEA'}`, mode);
 }
+function turnRoom(mode) {
+  if (!stage || stage.box.dataset.stone === mode) return;
+  if (!stage.open && stage.listens) return remove();
+  const dark = window.plasterColours.dark(mode); stage.box.dataset.stone = mode; stage.box.dataset.mode = dark ? 'dark' : 'light'; colours.show();
+  say('stage-mode:'+mode); if (!stage.ready) write((dark ? 'pale' : 'dark')+':'+mode);
+}
+const changeRoom = theme => { if (!stage) return; if (!stage.open && stage.listens) return remove(); say('stage-theme:'+theme); colours.show(); };
+S.themed.add(changeRoom); undo.push(() => S.themed.delete(changeRoom));
 S.turned.add(turnRoom); undo.push(() => S.turned.delete(turnRoom));
 
 function hear(message) {
   if (!stage || typeof message !== 'string') return;
   const cut = message.indexOf(':'), kind = cut < 0 ? message : message.slice(0, cut), rest = cut < 0 ? '' : message.slice(cut+1);
-  if (kind === 'stage-listening') { stage.listens = true; stage.told = stage.sheet = null; say('stage-mode:'+S.mode); layout(); say('stage-lyrics:'+(lyricsOn ? 1 : 0)); tell(); }
+  if (kind === 'stage-listening') { stage.listens = true; stage.told = stage.sheet = null; say('stage-mode:'+S.mode); say('stage-theme:'+S.theme); layout(); say('stage-lyrics:'+(lyricsOn ? 1 : 0)); tell(); }
   else if (kind === 'stage-ready') { stage.ready = true; say('stage-shown:1'); stage.box.classList.add('shown'); }
   else if (kind === 'stage-ink') write(rest);
   else if (kind === 'studio-format') { format = rest; if (!slate.inert) drawStones(); }
@@ -120,11 +128,11 @@ function hear(message) {
 }
 function build() {
   const ears = [], host = { say:data => { for (const ear of ears) ear({ data }); }, postMessage:m => setTimeout(hear, 0, m), addEventListener:(type, ear) => { if (type === 'message') ears.push(ear); } };
-  const frame = make('iframe', { title:'Record', tabIndex:-1 }); frame.studioHost = host; frame.src = '/studio/gallery.html?mode='+S.mode;
-  const box = make('div', { id:'studio-stage', tabIndex:-1, set:{ role:'dialog', 'aria-label':'Full screen player' } }, frame, make('div', { className:'strip' }), make('div', { className:'corner' }), low, focusKey, top, slate);
+  const frame = make('iframe', { title:'Record', tabIndex:-1 }); frame.studioHost = host; frame.src = `/studio/gallery.html?mode=${S.mode}&theme=${S.theme}`;
+  const box = make('div', { id:'studio-stage', tabIndex:-1, set:{ role:'dialog', 'aria-label':'Full screen player' } }, frame, make('div', { className:'strip' }), make('div', { className:'corner' }), low, focusKey, top, slate, colours.box);
   frame.addEventListener('load', () => {
     const page = frame.contentWindow; if (!page) return;
-    page.addEventListener('pointerup', () => setTimeout(() => box.focus({ preventScroll:true }), 0)); page.addEventListener('pointerdown', () => openStones(false)); page.addEventListener('keydown', keyed);
+    page.addEventListener('pointerup', () => setTimeout(() => box.focus({ preventScroll:true }), 0)); page.addEventListener('pointerdown', () => { openStones(false); colours.close(); }); page.addEventListener('keydown', keyed);
   });
   stage = { box, frame, host, focus:false, get page() { return frame.contentWindow; } };
   turnRoom(S.mode); document.body.append(box);
@@ -138,13 +146,13 @@ function open() {
 }
 function close() {
   if (!stage?.open) return;
-  S.follow(); const old = stage; old.open = false; clearInterval(old.timer); openStones(false); focus(false); fill(false); old.box.classList.remove('open'); mark('stage', '');
+  S.follow(); const old = stage; old.open = false; clearInterval(old.timer); openStones(false); colours.close(); focus(false); fill(false); old.box.classList.remove('open'); mark('stage', '');
   setTimeout(() => { if (!old.open) old.box.hidden = true; }, 230);
   away = setTimeout(remove, root.dataset.light ? 300 : 40000);      // opened again soon, it is there at once
 }
 function remove() { clearTimeout(away); if (!stage) return; clearInterval(stage.timer); stage.box.remove(); stage = null; mark('stage', ''); }
 function fill(whole) { if (whole) root.requestFullscreen?.({ navigationUI:'hide' }).catch(() => {}); else if (document.fullscreenElement) { if (stage) stage.shrinks = true; document.exitFullscreen().catch(() => {}); } }
-function focus(next) { if (!stage || stage.focus === next) return; stage.focus = next; if (next) openStones(false); stage.box.toggleAttribute('data-focus', next); say('stage-focus:'+(next ? 1 : 0)); }
+function focus(next) { if (!stage || stage.focus === next) return; stage.focus = next; if (next) { openStones(false); colours.close(); } stage.box.toggleAttribute('data-focus', next); say('stage-focus:'+(next ? 1 : 0)); }
 // Where the record stands: the same share of the window as in Apple Music, above a foot of fixed height.
 function layout() {
   const w = innerWidth, h = innerHeight, above = Math.min(80, h*.074), most = h-214-above, height = Math.max(60, Math.min(most, w*.62*786/800)), width = height*800/786;
@@ -201,7 +209,7 @@ function songMenu(from) {
 }
 function keyed(event) {
   if (!stage?.open) return;
-  if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (query('#context-menu, .studio-menu')) return; if (!slate.inert) openStones(false); else close(); return; }
+  if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (query('#context-menu, .studio-menu')) return; if (colours.open) colours.close(true); else if (!slate.inert) openStones(false); else close(); return; }
   const page = stage.page;
   if (event.view === page && !/^Arrow/.test(event.key)) document.body.dispatchEvent(new KeyboardEvent('keydown', { key:event.key, code:event.code, keyCode:event.keyCode, which:event.which, ctrlKey:event.ctrlKey, altKey:event.altKey, shiftKey:event.shiftKey, bubbles:true, cancelable:true }));
   else if (event.view !== page && /^Arrow/.test(event.key) && document.activeElement === stage.box && !event.ctrlKey) { event.preventDefault(); page.document.getElementById('scene').dispatchEvent(new page.KeyboardEvent('keydown', { key:event.key, view:page, bubbles:true })); }

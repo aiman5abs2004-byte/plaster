@@ -7,22 +7,39 @@ const quiet = matchMedia('(prefers-reduced-motion: reduce)');
 const undo = [];      // what has to be taken back when the theme goes
 const make = (tag, props = {}, ...inside) => { const e = Object.assign(document.createElement(tag), props); for (const [k, v] of Object.entries(props.set || {})) e.setAttribute(k, v); e.append(...inside); return e; };
 
-// ---- Dark and light ------------------------------------------------------------------------
-// One mode for the whole app: these pages, the room of the full-screen player and the mini player. The
+// ---- The plasters --------------------------------------------------------------------------
+// One plaster for the whole app: these pages, the room of the full-screen player and the mini player. The
 // room's own page keeps the choice under the same name (gallery.js). Until somebody chooses, Windows does.
-const isMode = value => value === 'dark' || value === 'light', night = matchMedia('(prefers-color-scheme: dark)');
+const plasters = window.plasterColours, isMode = plasters.has, night = matchMedia('(prefers-color-scheme: dark)');
 const chosenMode = () => { try { const kept = localStorage.getItem('studio-mode'); return isMode(kept) ? kept : null; } catch { return null; } };
+// What the player's room is: the page of the player keeps the same note.
+const isRoom = id => plasters.rooms.includes(id), keptRoom = name => { try { const kept = localStorage.getItem(name); return isRoom(kept) ? kept : null; } catch { return null; } }, themed = new Set();
+let theme = keptRoom('studio-theme') || plasters.rooms[0];
+// `next` is a room, or a theme with stages: then it is the stage that was chosen last.
+function chooseTheme(next) {
+  const stages = plasters.themes.find(one => one.id === next)?.stages, last = keptRoom('studio-stage'); if (stages) next = stages.some(one => one.id === last) ? last : stages[0].id;
+  if (!isRoom(next)) return; theme = next; try { localStorage.setItem('studio-theme', next); if (plasters.themeOf(next).stages) localStorage.setItem('studio-stage', next); } catch {} for (const tell of themed) tell(next);
+}
 let mode = chosenMode() || (night.matches ? 'dark' : 'light'), worn = mode, turns = false, turnLater = 0;
 const turned = new Set();       // the player and the mini player hear here that the pages have changed
-// Every piece of plaster there is as a picture for each mode. The others are only loaded when they are needed.
-const pieces = { [mode]:[] }, address = (name, mode) => `${BASE}${mode === 'dark' ? 'dark/' : ''}${name.replace('mode', mode === 'dark' ? 'sun' : 'moon')}.png`;
+// Every piece of plaster there is as a picture for each colour. The others are only loaded when they are needed.
+const pieces = { [mode]:[] }, address = (name, mode) => `${BASE}${mode === 'light' ? '' : mode+'/'}${name}.png`;
 function piece(className, name, width) { const img = make('img', { className, alt:'', src:address(name, mode) }); img.dataset.piece = name; if (width) img.style.width = width+'px'; pieces[mode].push(img); return img; }
 const piecesFor = mode => pieces[mode] ||= pieces[worn].map(old => { const img = old.cloneNode(); img.src = address(old.dataset.piece, mode); return img; });
 const settle = images => Promise.race([Promise.allSettled(images.map(img => img.decode())), wait(900)]), lacking = images => images.some(img => img.complete && !img.naturalWidth);
 function wear(next) {
   if (next !== worn) { const from = pieces[worn]; piecesFor(next).forEach((img, i) => from[i].replaceWith(img)); worn = next; }
-  mark('mode', next); modeSign.setAttribute('aria-label', next === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
-  for (const tell of turned) tell(next);
+  recoat(); for (const tell of turned) tell(next);
+}
+// A coloured plaster wears the rules of the white or the dark one, with every grey in them cast in its own
+// colour. Only the colours of warnings stay as they are.
+const coat = (css, id) => !plasters.of(id)?.ramp ? css : css.replace(/--(?:alarm|notice):[^;]*|(#|%23)([\da-f]{2})([\da-f]{2})([\da-f]{2})(?=(?:[\da-f]{2})?\b)|(--(?:ink|ink-2|over|page-ink|page-ink-2|rgb-[\w-]+):)(\d+) (\d+) (\d+)/gi, (all, sign, r, g, b, name, x, y, z) =>
+  sign ? sign+plasters.tint(id, [r, g, b].map(c => parseInt(c, 16))).map(c => c.toString(16).padStart(2, '0')).join('').toUpperCase() : name ? name+plasters.tint(id, [+x, +y, +z]).join(' ') : all);
+const BAR = BASE+'bar.png', barOf = id => plasters.of(id).ramp ? `${BASE}${id}/bar.png` : BAR;
+let rules = '', dressedAs = '';
+function recoat() {
+  mark('mode', plasters.dark(worn) ? 'dark' : 'light');
+  if (rules && dressedAs !== worn) { dressing.replaceSync(coat(rules, worn).replace(BAR, barOf(worn))); dressedAs = worn; }
 }
 // Whatever fades by itself would come after the rest. The player has its own time for the inks of its room.
 function hold(ms) { const still = make('style', { textContent:'*:not(#studio-stage, #studio-stage *), ::before, ::after { transition:none !important; }' }); root.append(still); setTimeout(() => still.remove(), ms); return still; }
@@ -34,9 +51,9 @@ function cross(doc, change) {
 // One turn ends before the next begins, so however fast somebody presses, the window never flashes.
 async function turnPages() {
   clearTimeout(turnLater); if (turns) return; turns = true;
-  while (root.dataset.mode && root.dataset.mode !== mode) {
+  while (root.dataset.mode && worn !== mode) {
     const next = mode, images = piecesFor(next);
-    await settle(images);
+    await settle([...images, make('img', { src:barOf(next) })]);
     if (next !== mode) continue;
     if (!root.dataset.mode) break;
     if (lacking(images)) { delete pieces[next]; mode = worn; break; }      // without its pictures the wall would lose its words
@@ -48,7 +65,6 @@ async function turnPages() {
 }
 function follow(next=mode, later=0) { mode = next; clearTimeout(turnLater); if (later) { piecesFor(next); turnLater = setTimeout(turnPages, later); } else turnPages(); }
 function chooseMode(next, later) { try { localStorage.setItem('studio-mode', next); } catch {} follow(next, later); }
-const otherMode = () => mode === 'dark' ? 'light' : 'dark';
 
 // ---- Spotify's own services ---------------------------------------------------------
 function findPlatform() {
@@ -184,12 +200,41 @@ function cast(name, label, width, folder, press) {      // a word of plaster: pa
   return button;
 }
 const inRow = (id, label, width, press) => { const b = cast(id, label, width, 'word', press); b.style.width = width-4+'px'; return b; };
-const modeSign = inRow('mode', '', 68, () => chooseMode(otherMode())), hint = make('div', { id:'studio-hint', textContent:'Dark or light mode', set:{ 'aria-hidden':'true' } });
-const rail = make('nav', { id:'studio-rail', set:{ 'aria-label':'Pages' } }, ...WORDS.map(([id, label, width]) => inRow(id, label, width, pressWord)), modeSign);
+const colourSign = inRow('colour', 'Theme and colour', 84, () => colourMenu.toggle()), hint = make('div', { id:'studio-hint', textContent:'Theme and colour', set:{ 'aria-hidden':'true' } });
+const colourMenu = plasterMenu(colourSign, id => chooseMode(id), box => { const at = colourSign.getBoundingClientRect(); box.style.left = Math.max(8, Math.min(at.left, innerWidth-box.offsetWidth-8))+'px'; box.style.top = at.bottom+2+'px'; });
+const rail = make('nav', { id:'studio-rail', set:{ 'aria-label':'Pages' } }, ...WORDS.map(([id, label, width]) => inRow(id, label, width, pressWord)), colourSign);
 const SHELF = [['recently-added', 'Recently added', 857], ['artists', 'Artists', 449], ['albums', 'Albums', 456], ['songs', 'Songs', 397]];
 const shelf = make('nav', { id:'studio-shelf', set:{ 'aria-label':'Library' } }, ...SHELF.map(([id, label, width]) => cast(id, label, width, 'shelf', pressShelf)),
   make('button', { type:'button', className:'back', textContent:'Back', onclick:() => openShelf(false) }));
 const ownPage = make('section', { id:'studio-page' });
+// The menu with the theme and the colours. The sign at the end of the words opens it, and so does the key in the
+// player. It stays open while somebody tries one colour after another; a click beside it, Escape or the button closes it.
+function plasterMenu(opener, choose, place) {
+  const item = (group, one, art, press) => make('button', { type:'button', tabIndex:-1, onclick:press, set:{ role:'menuitemradio', 'data-group':group, 'data-id':one.id } }, art, make('span', { textContent:one.name }));
+  const chip = one => { const i = make('i'), [wall, facet] = one.dark ? ['#4C4A48', '#7E7C79'] : ['#EEEDEA', '#CFCECA']; i.style.background = coat(`linear-gradient(118deg, ${facet} 0 38%, ${wall} 39%)`, one.id); return i; };
+  const SIGNS = { shards:'M4 17 9 5l4-3 2 5-5 11zM16 18l4-9 5-3-2 7-4 5z', dj:'M 1 4 H 27 V 17 H 1 Z M 3 10.5 A 4 4 0 0 0 11 10.5 A 4 4 0 0 0 3 10.5 Z M 17 10.5 A 4 4 0 0 0 25 10.5 A 4 4 0 0 0 17 10.5 Z M 13 6 V 15 H 15 V 6 Z M 6 10.5 A 1 1 0 0 1 8 10.5 A 1 1 0 0 1 6 10.5 Z M 20 10.5 A 1 1 0 0 1 22 10.5 A 1 1 0 0 1 20 10.5 Z',
+    'dj-2026':'M2 18V10H7V5H11A3 3 0 0 1 17 5H21V10H26V18zM11 18V11A3 3 0 0 1 17 11V18zM4 18V14.5A1.75 1.75 0 0 1 7.5 14.5V18zM20.5 18V14.5A1.75 1.75 0 0 1 24 14.5V18z', 'dj-2018':'M 14 18 L 11 18 11 16 2 9 A 4 4 0 0 1 6 4.5 A 4.6 4.6 0 0 1 14 2 A 4.6 4.6 0 0 1 22 4.5 A 4 4 0 0 1 26 9 L 17 16 17 18 Z M 13.4 15 L 13.4 5 14.6 5 14.6 15 Z M 11.6 14.6 L 7.4 7.2 8.5 6.6 12.7 14.2 Z M 16.4 14.6 L 20.6 7.2 19.5 6.6 15.3 14.2 Z' };
+  const sign = id => { const i = make('i', { className:'gem' }); i.innerHTML = `<svg viewBox="0 0 28 20"><path fill-rule="evenodd" d="${SIGNS[id]}"/></svg>`; return i; };
+  const group = (title, ...items) => make('div', { set:{ role:'group', 'aria-label':title } }, make('h3', { textContent:title, set:{ 'aria-hidden':'true' } }), make('div', {}, ...items));
+  const box = make('section', { className:'studio-plasters', inert:true, set:{ role:'menu', 'aria-label':'Theme and colour' } },
+    group('Theme', ...plasters.themes.map(one => item('theme', one, sign(one.id), () => { chooseTheme(one.id); show(); }))),
+    ...plasters.themes.filter(one => one.stages).map(one => { const row = group('Stage', ...one.stages.map(stage => item('stage', stage, sign(stage.id), () => { chooseTheme(stage.id); show(); }))); row.dataset.of = one.id; return row; }), group('Colour', ...plasters.list.map(one => item('colour', one, chip(one), () => { choose(one.id); show(); }))));
+  const buttons = [...box.querySelectorAll('button')], now = { theme:() => plasters.themeOf(theme).id, stage:() => theme, colour:() => mode };
+  const show = () => { for (const row of box.querySelectorAll('[data-of]')) row.hidden = row.dataset.of !== now.theme(); for (const b of buttons) b.setAttribute('aria-checked', String(b.dataset.id === now[b.dataset.group]())); };
+  const beside = event => { if (!box.contains(event.target) && !opener.contains(event.target)) menu.close(); };
+  const menu = { box, show, get open() { return !box.inert; },
+    toggle() { box.inert ? menu.start() : menu.close(); },
+    start() { show(); box.inert = false; place?.(box); box.dataset.open = '1'; opener.setAttribute('aria-expanded', 'true'); buttons.find(b => b.dataset.id === mode).focus({ preventScroll:true }); document.addEventListener('pointerdown', beside, true); },
+    close(back) { if (box.inert) return; if (back || box.contains(document.activeElement)) opener.focus({ preventScroll:true }); box.inert = true; delete box.dataset.open; opener.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', beside, true); } };
+  opener.setAttribute('aria-haspopup', 'menu'); opener.setAttribute('aria-expanded', 'false');
+  box.addEventListener('keydown', event => {      // Spotify has its own meaning for most of these keys
+    const items = buttons.filter(b => !b.parentElement.parentElement.hidden), at = items.indexOf(document.activeElement), step = { ArrowRight:1, ArrowLeft:-1, ArrowDown:2, ArrowUp:-2, Home:-at, End:items.length-1-at }[event.key];
+    if (event.key === 'Escape' || event.key === 'Tab') menu.close(true); else if (step !== undefined) items[Math.max(0, Math.min(items.length-1, at+step))].focus({ preventScroll:true }); else if (event.key !== 'Enter' && event.key !== ' ') return;
+    if (event.key !== 'Enter' && event.key !== ' ') event.preventDefault(); event.stopPropagation();
+  });
+  undo.push(() => document.removeEventListener('pointerdown', beside, true));
+  return menu;
+}
 let word = 'home', own = '';
 function ink(next) { word = next; mark('word', next); for (const b of rail.children) b.dataset.word === next ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
 
@@ -404,14 +449,14 @@ function start() {
   // What is there already takes its new shape at once instead of fading into it.
   const still = hold(120); undo.push(() => still.remove());
   root.classList.add('studio'); wear(mode); undo.push(() => clearTimeout(turnLater)); on(night, 'change', () => { if (!chosenMode()) follow(night.matches ? 'dark' : 'light'); });
-  if (mode === 'dark') settle(pieces.dark).then(() => { if (worn === 'dark' && lacking(pieces.dark)) follow('light'); });
+  if (mode !== 'light') { const first = mode; settle(pieces[first]).then(() => { if (worn === first && lacking(pieces[first])) follow('light'); }); }
   if ((navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) < 4) mark('light', '1');
   adopt(); recolour();
   undo.push(() => { document.adoptedStyleSheets = document.adoptedStyleSheets.filter(s => !ours.has(s)); clearTimeout(keeping); });
   const sheets = new MutationObserver(list => { for (const m of list) for (const e of m.addedNodes) if (e.tagName === 'LINK' && e.rel === 'stylesheet') e.addEventListener('load', recolour, { once:true }); recolour(); });
   sheets.observe(document.head, { childList:true });
   undo.push(() => sheets.disconnect());
-  if (!wall.isConnected) document.body.prepend(wall, rail, hint); document.getElementById('main').before(ownPage, shelf); document.body.append(signs, dots); shelf.inert = true;
+  if (!wall.isConnected) document.body.prepend(wall, rail, hint, colourMenu.box); document.getElementById('main').before(ownPage, shelf); document.body.append(signs, dots); shelf.inert = true;
   player = service('PlayerAPI'); playback = service('PlaybackAPI');
   heed(player.getEvents()._emitter, 'update', playing); heed(playback.getEvents()._emitter, 'volume', loud); heed(playback.getEvents()._emitter, 'muted_changed', loud); playing(); loud();
   undo.push(history.listen((a, b) => a.location ? moved(a.location, a.action) : moved(a, b)));
@@ -431,7 +476,7 @@ function start() {
 }
 function stop() {
   if (own === 'playlists' && library().wide) library().buttons.at(-1).click();
-  root.classList.remove('studio'); for (const e of [wall, rail, hint, ownPage, shelf, signs, dots]) e.remove();
+  root.classList.remove('studio'); for (const e of [wall, rail, hint, colourMenu.box, ownPage, shelf, signs, dots]) e.remove();
   for (const back of undo.splice(0).reverse()) try { back(); } catch {}
   for (const name of ['mode', 'word', 'page', 'results', 'own', 'shelf', 'playing', 'shuffle', 'repeat', 'volume', 'ad', 'slab', 'picture', 'cover', 'near', 'light', 'ready', 'stage', 'full', 'plain', 'ink', 'mini']) delete root.dataset[name];
   for (const name of ['studioArea', 'studioTiles', 'studioWord']) document.querySelectorAll(`[data-${name.replace(/[A-Z]/g, c => '-'+c.toLowerCase())}]`).forEach(e => delete e.dataset[name]);
@@ -440,18 +485,18 @@ function stop() {
   if (window.__studioTheme === studio) delete window.__studioTheme;
   for (const name of ['--cover', '--studio-cover', '--studio-picture', '--picture-end']) root.style.removeProperty(name); if (!root.getAttribute('style')) root.removeAttribute('style');
 }
-const studio = window.__studioTheme = { stop, service, twins, make, mark, root, query, wait, go, on, heed, undo, pages, quiet, slab, slabs, playing, openShelf, chooseMode, otherMode, follow, turned, cross, BASE, EASE, helper:window.__studio?.helper || '',
+const studio = window.__studioTheme = { stop, service, twins, make, mark, root, query, wait, go, on, heed, undo, pages, quiet, slab, slabs, playing, openShelf, chooseMode, themed, get theme() { return theme; }, plasterMenu, coat, follow, turned, cross, BASE, EASE, helper:window.__studio?.helper || '',
   version:(document.currentScript?.src.split('?')[1] || '1'), get mode() { return mode; }, get player() { return player; }, get playback() { return playback; }, get history() { return history; }, get platform() { return platform; }, info:on => { info = on; slab(); } };
 // Spotify builds its page bit by bit. As long as its window is empty the wall and the words stand
 // there alone; the rest comes in the moment the parts it needs are there, before they are painted.
 const there = () => query('[data-testid="root"] > div') && mainView();
-const bare = make('style', { textContent:`html, body { background:${mode === 'dark' ? '#4C4A48' : '#EEEDEA'} !important; }` });
+const bare = make('style', { textContent:`html, body { background:${coat(plasters.dark(mode) ? '#4C4A48' : '#EEEDEA', mode)} !important; }` });
 let styled = false, early = false, filled = 0, failed = 0;
 function before(on) {
   if (!on || early) bare.remove(); else if (!bare.isConnected) root.append(bare);
   on = on && styled && Boolean(document.body); if (on === early) return; early = on;
-  if (on) { adopt(); root.classList.add('studio'); wear(mode); ink('home'); rail.inert = true; document.body.prepend(wall, rail, hint); bare.remove(); }
-  else { root.classList.remove('studio'); mark('word', ''); mark('mode', ''); rail.inert = false; wall.remove(); rail.remove(); hint.remove(); }
+  if (on) { adopt(); root.classList.add('studio'); wear(mode); ink('home'); rail.inert = true; document.body.prepend(wall, rail, hint, colourMenu.box); bare.remove(); }
+  else { root.classList.remove('studio'); mark('word', ''); mark('mode', ''); rail.inert = false; wall.remove(); rail.remove(); hint.remove(); colourMenu.box.remove(); }
 }
 function begin() {
   if (platform) return;
@@ -473,6 +518,6 @@ function wake() {
   undo.push(() => { arriving.disconnect(); clearInterval(asking); bare.remove(); });
   begin();
 }
-fetch(`/studio/spotify/theme.css?${studio.version}`).then(answer => answer.ok ? answer.text() : Promise.reject(new Error('no style'))).then(text => { dressing.replaceSync(text); styled = true; if (window.__studioTheme === studio) wake(); }).catch(problem => { console.warn('plaster theme:', problem); stop(); });
+fetch(`/studio/spotify/theme.css?${studio.version}`).then(answer => answer.ok ? answer.text() : Promise.reject(new Error('no style'))).then(text => { rules = text; recoat(); if (!root.classList.contains('studio')) mark('mode', ''); styled = true; if (window.__studioTheme === studio) wake(); }).catch(problem => { console.warn('plaster theme:', problem); stop(); });
 if (window.__studioTheme === studio) wake();
 })();

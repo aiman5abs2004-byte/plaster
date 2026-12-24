@@ -11,6 +11,11 @@ Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $work = Join-Path ([IO.Path]::GetTempPath()) ('plaster-build-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $work | Out-Null
 try {
+    # The colours stand in two places: the pages and the helper read one list, the part for Apple Music has the other.
+    $said = [regex]::Matches([IO.File]::ReadAllText((Join-Path $root 'colours.js')), "id:'(\w+)', name:'([^']+)', dark:(\w+)(?:, tones:'([^']+)')?") | ForEach-Object { $_.Groups[1..4].Value -join '|' }
+    $built = [regex]::Matches([IO.File]::ReadAllText((Join-Path $root 'native\Colours.h')), '\{L"(\w+)", L"([^"]+)", (\w+), L"([^"]*)"\}') | ForEach-Object { $_.Groups[1..4].Value -join '|' }
+    if (!$said -or ($said -join "`n") -cne ($built -join "`n")) { throw 'colours.js and native\Colours.h do not have the same colours.' }
+
     # ---- The parts ---------------------------------------------------------------------------
     if ($Native) { & (Join-Path $root 'native\Build Theme.ps1') }
     $helper = Join-Path $work 'Studio Helper.exe'
@@ -38,7 +43,7 @@ try {
 
     # ---- Everything that goes onto the PC ----------------------------------------------------
     $files = [ordered]@{ 'Plaster.exe' = $panel; 'Studio Helper.exe' = $helper; 'Studio Helper.exe.config' = "$helper.config" }
-    $pages = 'gallery.html', 'gallery.css', 'gallery.js', 'gallery-lyrics.js', 'scene.js', 'fullscreen-artwork.html', 'fullscreen-artwork.css', 'fullscreen-artwork.js',
+    $pages = 'colours.js', 'gallery.html', 'gallery.css', 'gallery.js', 'gallery-lyrics.js', 'chalk.js', 'beat.js', 'lights.js', 'mainstage.js', 'scene.js', 'fullscreen-artwork.html', 'fullscreen-artwork.css', 'fullscreen-artwork.js',
         'fullscreen-input.html', 'fullscreen-input.css', 'fullscreen-input.js', 'native\AppleMusicTheme.PlasterLight.dll'
     foreach ($name in $pages) { $files[$name] = Join-Path $root $name }
     foreach ($folder in 'fonts', 'plaster', 'plaster\dark', 'spotify') { Get-ChildItem -LiteralPath (Join-Path $root $folder) -File | Where-Object { $_.Extension } | ForEach-Object { $files["$folder\$($_.Name)"] = $_.FullName } }

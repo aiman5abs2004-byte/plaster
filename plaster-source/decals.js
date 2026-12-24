@@ -29,10 +29,10 @@ const between = (a, b, v) => { const t = Math.max(0, Math.min(1, (v-a)/(b-a))); 
 const wallLight = q => { gl.uniform4f(q.at('uLamp'), -.30, .74, -.60, .22); gl.uniform3f(q.at('uSky'), .62, .72, 0); gl.uniform1f(q.at('uStep'), .75); };
 // Words standing out of the wall. The outline comes from the real typeface as a distance map, or from a
 // drawing: `shape` is a path in a field of `field` points, as high as the letters.
-function wordMap(text, { font, caps, spacing=0, margin, scale=4, smooth=3, shape='', field=18 }) {
+function wordMap(text, { font, caps, spacing=0, margin, scale=4, smooth=3, shape='', field=18, across=field }) {
   const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently:true }); g.font = `100px ${font}`;
   const m = g.measureText('H'), size = caps*scale/(m.actualBoundingBoxAscent/100); g.font = `${size}px ${font}`; g.letterSpacing = spacing*caps*scale+'px';
-  const box = g.measureText(text), wide = shape ? caps : Math.ceil((box.actualBoundingBoxLeft+box.actualBoundingBoxRight)/scale), W = (wide+margin*2)*scale, H = Math.round((caps+margin*2)*scale); c.width = W; c.height = H;
+  const box = g.measureText(text), wide = shape ? Math.round(caps*across/field) : Math.ceil((box.actualBoundingBoxLeft+box.actualBoundingBoxRight)/scale), W = (wide+margin*2)*scale, H = Math.round((caps+margin*2)*scale); c.width = W; c.height = H;
   g.font = `${size}px ${font}`; g.letterSpacing = spacing*caps*scale+'px';
   if (shape) { g.setTransform(caps*scale/field, 0, 0, caps*scale/field, margin*scale, margin*scale); g.fill(new Path2D(shape)); g.resetTransform(); }
   else g.fillText(text, margin*scale+box.actualBoundingBoxLeft, H-margin*scale);
@@ -101,8 +101,8 @@ const decals = {
     console.log(JSON.stringify(r.times), clusters.map(c => c.gems.length).join(' ')+' crystals, flat wall '+(sum/n).toFixed(4)+' = '+Math.round(Math.pow(tone(sum/n, gain), 1/2.2)*255)); gl.deleteTexture(texture);
     return { [`-${W}x${H}.rgba`]:finished(r, { gain, cover }), [`-part-${W}x${H}.rgba`]:parts(r) };
   },
-  async word(text, { font='"Franklin Gothic Heavy"', caps=26, spacing=.02, margin=22, stand=7, edge=.35, made=.90, wear=0, scale=2, subs=4, lights=6, look=[-26, 30], gain=WHITE_GAIN, name='', smooth=3, fine=4, shape='', field=18 }={}) {
-    const map = wordMap(text, { font, caps, spacing, margin, smooth, scale:fine, shape, field }), W = Math.round(map.width*scale), H = Math.round(map.height*scale);
+  async word(text, { font='"Franklin Gothic Heavy"', caps=26, spacing=.02, margin=22, stand=7, edge=.35, made=.90, wear=0, scale=2, subs=4, lights=6, look=[-26, 30], gain=WHITE_GAIN, name='', smooth=3, fine=4, shape='', field=18, across=field }={}) {
+    const map = wordMap(text, { font, caps, spacing, margin, smooth, scale:fine, shape, field, across }), W = Math.round(map.width*scale), H = Math.round(map.height*scale);
     const setup = q => { wallLight(q); gl.uniform1f(q.at('uAspect'), W/H); gl.uniform4f(q.at('uWordAt'), map.width, map.height, look[0], look[1]); gl.uniform4f(q.at('uCast'), stand, edge, made, wear); gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, map.texture); gl.uniform1i(q.at('uWord'), 4); };
     const r = await trace(wordScene, W, H, { subs, lights, set:setup, calmer:[.5, .8/Math.sqrt(subs*lights), 2] }), rim = margin*.62;
     const cover = (i, x, y) => { const px = (x+.5)/scale, py = (y+.5)/scale, side = Math.min(px, py, map.width-px, map.height-py); return between(0, rim, side)*(1-between(margin*.58, margin*.96, map.read(px, py))); };

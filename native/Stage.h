@@ -15,8 +15,8 @@ thread_local Stage stage;
 
 void ReceiveFullscreenFormat(const wchar_t* format);
 void ReceiveArtworkFinish(const wchar_t* selection);
-void InkStage(bool pale, bool slowly = false);
-void ShowModeSign();
+void InkStage(bool pale, unsigned plaster, bool slowly = false);
+void ShowPlasterChoice();
 void TurnPages(unsigned wait);
 void ForgetLyricSheet();
 void ShowStage();
@@ -26,54 +26,94 @@ void PostToStage(const wchar_t* message) {
     if (stage.listening && Find(stage.page)) PostArtworkCommand(stage.page, message);
 }
 
-// ---- Dark and light ----
-// One mode for the whole app. The button in the row of words and the one in the player both end in
-// ChooseMode. Before anybody has chosen it goes by Windows' own setting. The player's page draws
-// both rooms; the app adds its writing and the bare wall, which is all there is before the page's
-// first picture.
+// ---- The plaster ----
+// One colour for the whole app. The menu in the row of words and the one in the player both end in
+// ChoosePlaster. Before anybody has chosen it goes by Windows' own setting. The player's page draws
+// the rooms; the app adds its writing and the bare wall, which is all there is before the page's
+// first picture. What is kept is the number in the list; versions that knew only two read it as light or dark.
 constexpr wchar_t StageWall[] = SOLID(L"#ffeeedea");
 constexpr wchar_t ModeKey[] = L"Software\\Plaster", ModeValue[] = L"DarkPlayer";
-struct StageMode { bool known = false, dark = false; };
-thread_local StageMode stageMode;
+struct StageChoice { bool known = false; unsigned plaster = BrightPlaster; };
+thread_local StageChoice stageChoice;
+Color WallOf(unsigned plaster) { return Tinted(plaster, Plasters[plaster].dark ? Color{255,76,74,72} : Color{255,238,237,234}); }
 
 // Everything painted with a shared brush turns with it.
-void TintShared(const wchar_t* markup, Color color) {
+void TintBrush(IUnknown* shared, Color color) {
     const GUID solidBrush = {0xb3865c31,0x37c8,0x55c1,{0x8a,0x72,0xd4,0x1c,0x67,0x64,0x2e,0x2a}};
     using PutColor = HRESULT (STDMETHODCALLTYPE*)(IUnknown*, Color);
     ComRef brush;
-    auto* shared = SharedObject(markup);
     if (shared && SUCCEEDED(shared->QueryInterface(solidBrush, reinterpret_cast<void**>(&brush.value))))
         Slot<PutColor>(brush.value, 7)(brush.value, color);
 }
+void TintShared(const wchar_t* markup, Color color) { TintBrush(SharedObject(markup), color); }
 void PaintStageWall() {
-    TintShared(StageWall, stageMode.dark ? Color{255,76,74,72} : Color{255,238,237,234});
+    TintShared(StageWall, WallOf(stageChoice.plaster));
 }
-bool DarkStage() {
-    if (stageMode.known) return stageMode.dark;
-    stageMode.known = true;
+unsigned StagePlaster() {
+    if (stageChoice.known) return stageChoice.plaster;
+    stageChoice.known = true;
     const auto read = [](const wchar_t* key, const wchar_t* name, DWORD& value) {
         DWORD size = sizeof(value);
         return RegGetValueW(HKEY_CURRENT_USER, key, name, RRF_RT_REG_DWORD, nullptr, &value, &size) == ERROR_SUCCESS;
     };
     DWORD value = 0;
-    if (read(ModeKey, ModeValue, value)) stageMode.dark = value != 0;
-    else if (read(L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme", value)) stageMode.dark = value == 0;
+    if (read(ModeKey, ModeValue, value)) stageChoice.plaster = value < ARRAYSIZE(Plasters) ? value : DarkPlaster;
+    else if (read(L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme", value)) stageChoice.plaster = value ? BrightPlaster : DarkPlaster;
     PaintStageWall();
-    return stageMode.dark;
+    return stageChoice.plaster;
 }
-void TellStageMode() { PostToStage(DarkStage() ? L"stage-mode:dark" : L"stage-mode:light"); }
-void ChooseMode(bool dark, bool inPlayer) {
-    if (DarkStage() != dark) {
-        stageMode.dark = dark;
-        const DWORD value = dark;
+// ---- The theme ----
+// What the player's room is: the walls with the shards, or a DJ set on one of the stages. The lists are those of
+// colours.js, and the choice is kept beside the colour. Only the player's page has rooms, so nothing else in the app
+// has to turn. The stage is remembered while the shards are chosen.
+struct ThemeName { const wchar_t *id, *name, *sign; };
+constexpr ThemeName Themes[] = {
+    {L"shards", L"Shards", L"M 4,17 L 9,5 13,2 15,7 10,18 Z M 16,18 L 20,9 25,6 23,13 19,18 Z"},
+    {L"dj", L"DJ Set", L"F0 M 1,4 H 27 V 17 H 1 Z M 3,10.5 A 4,4 0 0 0 11,10.5 A 4,4 0 0 0 3,10.5 Z M 17,10.5 A 4,4 0 0 0 25,10.5 A 4,4 0 0 0 17,10.5 Z M 13,6 V 15 H 15 V 6 Z M 6,10.5 A 1,1 0 0 1 8,10.5 A 1,1 0 0 1 6,10.5 Z M 20,10.5 A 1,1 0 0 1 22,10.5 A 1,1 0 0 1 20,10.5 Z"}};
+constexpr ThemeName Stages[] = {
+    {L"dj-2026", L"2026", L"M 2,18 V 10 H 7 V 5 H 11 A 3,3 0 0 1 17,5 H 21 V 10 H 26 V 18 Z M 11,18 V 11 A 3,3 0 0 1 17,11 V 18 Z M 4,18 V 14.5 A 1.75,1.75 0 0 1 7.5,14.5 V 18 Z M 20.5,18 V 14.5 A 1.75,1.75 0 0 1 24,14.5 V 18 Z"},
+    {L"dj-2018", L"2018", L"F0 M 14,18 L 11,18 11,16 2,9 A 4,4 0 0 1 6,4.5 A 4.6,4.6 0 0 1 14,2 A 4.6,4.6 0 0 1 22,4.5 A 4,4 0 0 1 26,9 L 17,16 17,18 Z M 13.4,15 L 13.4,5 14.6,5 14.6,15 Z M 11.6,14.6 L 7.4,7.2 8.5,6.6 12.7,14.2 Z M 16.4,14.6 L 20.6,7.2 19.5,6.6 15.3,14.2 Z"}};
+// One number of the registry that stands for a line of a list.
+struct KeptChoice {
+    const wchar_t* name;
+    DWORD count, value = 0;
+    bool read = false;
+    DWORD Get() {
+        DWORD kept = 0, size = sizeof(kept);
+        if (!read && RegGetValueW(HKEY_CURRENT_USER, ModeKey, name, RRF_RT_REG_DWORD, nullptr, &kept, &size) == ERROR_SUCCESS && kept < count) value = kept;
+        read = true;
+        return value;
+    }
+    bool Set(DWORD next) {
+        if (next >= count || Get() == next) return false;
+        value = next;
+        const auto kept = RegSetKeyValueW(HKEY_CURRENT_USER, ModeKey, name, REG_DWORD, &value, sizeof(value));
+        Log((std::wstring(name) + L"-" + std::to_wstring(next)).c_str(), Find(stage.page), HRESULT_FROM_WIN32(kept));
+        return true;
+    }
+};
+thread_local KeptChoice keptTheme{L"PlayerTheme", ARRAYSIZE(Themes)}, keptStage{L"PlayerStage", ARRAYSIZE(Stages)};
+bool DjSet() { return keptTheme.Get() == 1; }
+const wchar_t* StageRoom() { return DjSet() ? Stages[keptStage.Get()].id : Themes[0].id; }
+void TellStageTheme() { PostToStage((std::wstring(L"stage-theme:") + StageRoom()).c_str()); }
+void ChooseRoom(KeptChoice& choice, unsigned index) {
+    if (choice.Set(index)) TellStageTheme();
+    ShowPlasterChoice();
+}
+bool DarkStage() { return Plasters[StagePlaster()].dark; }
+void TellStagePlaster() { PostToStage((std::wstring(L"stage-mode:") + Plasters[StagePlaster()].id).c_str()); }
+void ChoosePlaster(unsigned plaster, bool inPlayer) {
+    if (plaster < ARRAYSIZE(Plasters) && StagePlaster() != plaster) {
+        stageChoice.plaster = plaster;
+        const DWORD value = plaster;
         const auto kept = RegSetKeyValueW(HKEY_CURRENT_USER, ModeKey, ModeValue, REG_DWORD, &value, sizeof(value));
         PaintStageWall();
-        if (!stage.shown) InkStage(dark);       // later on the page says when the room has turned
-        Log(dark ? L"mode-dark" : L"mode-light", Find(stage.page), HRESULT_FROM_WIN32(kept));
-        if (!inPlayer) TellStageMode();
+        if (!stage.shown) InkStage(DarkStage(), plaster);       // later on the page says when the room has turned
+        Log((std::wstring(L"plaster-") + Plasters[plaster].id).c_str(), Find(stage.page), HRESULT_FROM_WIN32(kept));
+        TellStagePlaster();
         TurnPages(inPlayer ? 1200 : 0);         // the pages behind an open player wait until its room has turned
     }
-    ShowModeSign();
+    ShowPlasterChoice();
 }
 
 class StageReceiver final : public IUnknown {
@@ -105,7 +145,8 @@ public:
             stage.listening = true;
             stage.layout[0] = 0;
             stage.lyrics = stage.record = -1;
-            TellStageMode();
+            TellStagePlaster();
+            TellStageTheme();
             ForgetLyricSheet();
             if (!timer) timer = SetTimer(nullptr, 0, 10, Apply);
         } else if (message == L"stage-ready") {
@@ -116,8 +157,13 @@ public:
         else if (starts(L"stage-fps:")) Log(message.c_str(), Find(page));
         else if (starts(L"studio-format:")) ReceiveFullscreenFormat(message.c_str() + 14);
         else if (starts(L"studio-selected:")) ReceiveArtworkFinish(message.c_str() + 16);
-        else if (starts(L"stage-ink:")) InkStage(message == L"stage-ink:pale", true);
-        else if (starts(L"studio-mode:")) ChooseMode(message == L"studio-mode:dark", true);
+        else if (starts(L"stage-ink:")) {
+            // pale or dark and, where the walls have a colour, which one
+            const auto name = message.find(L':', 10);
+            const unsigned plaster = name == message.npos ? BrightPlaster : PlasterCalled(message.substr(name + 1));
+            InkStage(starts(L"stage-ink:pale"), plaster < ARRAYSIZE(Plasters) ? plaster : BrightPlaster, true);
+        }
+        else if (starts(L"studio-mode:")) ChoosePlaster(PlasterCalled(message.substr(12)), true);
         else if (message == L"stage-unavailable") stage.giveUpAt = 0;
         else KeepCustomization(message);
         return S_OK;
@@ -139,12 +185,12 @@ bool StartStage(const Node& part) {
     stage.root = root->id;
     // Until the first picture is there the player is a bare plaster wall.
     SetThemeResource(*root, L"Background", StageWall);
-    InkStage(DarkStage());
+    InkStage(DarkStage(), StagePlaster());
     HRESULT hr = Load((std::wstring(LR"(<WebView2 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Name="StudioStage"
         Grid.RowSpan="16" Grid.ColumnSpan="16" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-        Opacity="0" IsHitTestVisible="False" IsTabStop="False" DefaultBackgroundColor=")") + (DarkStage() ? L"#FF4C4A48" : L"#FFEEEDEA") + LR"("
-        AutomationProperties.AccessibilityView="Raw" Source=")" + StageAddress + (DarkStage() ? L"?mode=dark" : L"?mode=light") + L"\"/>").c_str(), &stage.page);
+        Opacity="0" IsHitTestVisible="False" IsTabStop="False" DefaultBackgroundColor=")") + ColorText(WallOf(StagePlaster())) + LR"("
+        AutomationProperties.AccessibilityView="Raw" Source=")" + StageAddress + L"?mode=" + Plasters[StagePlaster()].id + L"&amp;theme=" + StageRoom() + L"\"/>").c_str(), &stage.page);
     if (SUCCEEDED(hr)) hr = ListenToPage(stage.page, new (std::nothrow) StageReceiver(stage.page));
     if (SUCCEEDED(hr)) hr = AppendToPanel(root->id, stage.page, true);
     Log(L"stage", root, hr);

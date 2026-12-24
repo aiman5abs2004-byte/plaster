@@ -36,5 +36,5 @@ if __name__ == '__main__':
     for name, made in BREAKS.items(): save(name, piece(made))
     for file in sorted(glob.glob(os.path.join(source, 'word-*-part.png'))+glob.glob(os.path.join(source, 'shelf-*-part.png'))):
         name = os.path.basename(file)[:-9]
-        if '-ash-' in name or name == 'word-moon': continue      # in the dark the button is the sun
+        if '-ash-' in name: continue
         save(name, piece(name, WORD)); save(name.replace('-', '-ash-', 1), piece(name, CHOSEN))

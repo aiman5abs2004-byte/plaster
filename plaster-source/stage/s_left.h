@@ -1,0 +1,47 @@
+// s_left.h : the left below the terrace: arches, the figure with the heart, the bridge, the hanging tower, rocks; and the rocks that carry the heads.
+#pragma once
+#include "s_middle.h"
+void leftHouses() {
+  { part(); At t(-27.95f, -9.8f); storey({ 1.03f, 16.5f, 23.3f, 7, .14f, 21.5f, 22.8f }); lip(1.05f, 20.9f, .06f, .12f); lip(1.05f, 23.4f, .09f, .14f); storey({ .99f, 23.45f, 24.42f, 7, .28f, 23.62f, 24.26f }); melon({ 1.12f, 24.66f, .58f, 7, .26f, .75f }); turned(TILE, { {.26f,25.16f}, {.16f,25.4f}, {.06f,25.58f} }, 14); finial(25.55f, 26.1f); }
+  { part(); tone[obj] = .88f; At t(-33.68f, -5.6f); storey({ 1.06f, 17.45f, 20.4f, 5, .15f, 18.f, 19.35f, -.68f }); arcade(1.1f, 19.5f, 10, 0, .45f, .05f); posts(1.09f, 17.7f, 19.5f, 10, .045f); lip(1.1f, 20.56f, .1f, .16f); melon({ 1.2f, 20.98f, .66f, 8, .30f, .72f }); finial(21.62f, 22.46f); }
+  { part(); At t(-33.9f, -5.7f); { With m((uint8_t)PLASTER); lathe({ {1.2f,7.5f}, {1.12f,14.f}, {1.16f,17.3f} }, 30); } lip(1.16f, 17.38f, .1f, .2f); lip(1.14f, 15.4f, .05f, .12f); arcade(1.17f, 15.7f, 8, 0, .5f, .06f); }
+  { part(); tone[obj] = .88f; bare_[obj] = 0; At t(-37.72f, -7.9f); storey({ .80f, 18.7f, 22.1f, 8, .13f, 19.f, 21.2f, .3f }); posts(.82f, 18.8f, 21.5f, 8, .055f, .3f+PI/8); arcade(.83f, 21.2f, 8, .3f-PI/8, .3f, .045f); { With m((uint8_t)PLASTER); lathe({ {.60f,14.f}, {.60f,18.1f}, {.86f,18.45f}, {.92f,18.6f}, {.92f,18.74f}, {.01f,18.78f} }, 28); } lip(.90f, 18.62f, .05f, .12f); arcade(.63f, 17.6f, 7, 0, .4f, .05f); melon({ .90f, 22.35f, .5f, 8, .2f, .8f }); finial(22.82f, 23.35f); }
+  { part(); With q(layer(-7.4f)); With m((uint8_t)PLASTER); vector<Opening> o = { { -26.f,-23.35f,11.4f,14.98f }, { -30.1f,-27.9f,11.4f,16.9f } };
+    wall(-31.4f, -22.3f, level(4.f), [](float x, int) { return x < -25.75f ? 18.7f : 18.4f-(x+25.75f)*.76f; }, o, 0, -1.4f, straight, .3f, marksIn(-30.2f, -22.35f, .15f)); { With m2((uint8_t)TRIM); for (auto& a : o) ring(a, .17f, .14f, -.5f, 11.4f, true, true, .3f); } stairs(-25.8f, 18.5f, -21.4f, 15.1f, -1.5f, .08f, 999, .24f, false); }
+  { part(); At t(-29.9f, -5.4f); { With m((uint8_t)PLASTER); lathe({ {.92f,5.f}, {.90f,11.1f}, {1.0f,11.25f}, {1.0f,11.35f}, {.01f,11.36f} }, 28); } { With u(move(V3(0, 11.36f, 0))); ringRail(.9f, .48f, 20); } }
+  { part(); With q(layer(-6.2f)); With m((uint8_t)PLASTER); Opening o{ -22.05f,-16.3f,4.f,11.35f }; wall(-23.f, -16.2f, level(4.f), [](float x, int) { return max(13.2f, 11.35f+sqrtf(max(0.f, 3.9f*3.9f-sq(x+19.2f)))); }, { o }, 0, -1.6f, straight, .3f, marksIn(-22.95f, -16.25f, .15f)); With m2((uint8_t)TRIM); ring(o, .92f, .15f, -.6f, 10.6f, true, true, .42f); }
+  // the figure that holds a heart, on its rough pillar
+  { part(); With q(layer(-4.6f)); With t(move(V3(-27.0f, 11.4f, -.9f)).in(size(1.07f)), (uint8_t)FLESH);
+    { With m((uint8_t)PLASTER); lathe({ {.95f,-.3f}, {1.05f,-.12f}, {.92f,0}, {.01f,0} }, 20); }
+    net([](V3 p) { V3 q(fabsf(p.x), p.y, p.z); float bark = .05f*ridged(V3(p.x*2.2f, p.y*.5f, p.z*2.2f), 3)*smooth(3.9f, 3.0f, p.y); float d = cap(p, V3(0,.1f,0), V3(0,3.6f,0), .74f, .60f)+bark; d = smin(d, ell(q-V3(.36f,.06f,.25f), V3(.34f,.22f,.5f)), .15f); d = smin(d, ell(p-V3(0,5.0f,0), V3(.74f,1.25f,.48f)), .3f); d = smin(d, ell(p-V3(0,5.85f,.04f), V3(.96f,.62f,.52f)), .25f); d = smin(d, ell(q-V3(.40f,5.92f,.38f), V3(.42f,.30f,.18f)), .12f); d = smin(d, ell(q-V3(.92f,6.12f,0), V3(.34f,.34f,.32f)), .15f);
+      d = smin(d, cap(q, V3(1.06f,6.05f,-.02f), V3(1.10f,5.05f,.12f), .24f, .20f), .12f); d = smin(d, cap(q, V3(1.10f,5.05f,.12f), V3(.92f,4.55f,.80f), .19f, .14f), .10f); d = smin(d, ell(q-V3(.80f,4.55f,.94f), V3(.26f,.15f,.14f)), .06f); for (int i = 0; i < 3; i++) d = smin(d, cap(q, V3(.86f,4.62f-.11f*i,.98f), V3(.56f,4.60f-.11f*i,1.10f), .055f, .04f), .03f);
+      d = smin(d, cap(p, V3(0,6.2f,0), V3(0,6.75f,.02f), .24f, .19f), .16f); d = smin(d, ell(p-V3(0,7.06f,.05f), V3(.29f,.44f,.35f)), .07f); d = smin(d, ell(p-V3(0,7.0f,.38f), V3(.05f,.13f,.07f)), .05f); return d*.9f+.008f*noise(p*6.f); }, V3(-1.6f,-.2f,-.95f), V3(1.6f,7.7f,1.35f), .05f);
+    auto heart = [](V3 p) { float x = fabsf(p.x), y = p.y, a = atan2f(x, y)/PI, r = len(V3(x, y, 0)); float h = (13*a-22*a*a+10*a*a*a)/(6-5*a); return r-h*.62f; }; { With g(move(V3(-.1f, 4.72f, .98f)).in(size(1.62f)), (uint8_t)TRIM); net([=](V3 p) { float e = heart(p); return max(max(e, -e-.12f), fabsf(p.z)-.17f)*.6f; }, V3(-.85f,-.85f,-.25f), V3(.85f,.85f,.25f), .035f); } With g(move(V3(-.1f, 4.72f, .98f)).in(size(1.42f)), (uint8_t)GLOW); net([=](V3 p) { return max(heart(p), fabsf(p.z)-.12f)*.6f; }, V3(-.8f,-.8f,-.2f), V3(.8f,.8f,.2f), .04f); }
+  { part(); { Free f_; With m((uint8_t)PLASTER); net([](V3 p) { V3 a = spotAt(-27.35f, 4.f, -5.6f), b = spotAt(-27.35f, 11.2f, -5.6f); float t = clampf((p.y-a.y)/(b.y-a.y), 0, 1), r = mixf(.66f, .60f, t)+.30f*smooth(.6f, .8f, t); return (len(V3((p.x-a.x), 0, (p.z-a.z)*1.2f))-r+.10f*fbm(p*1.1f, 3)+.05f*ridged(V3(p.x*2.f, p.y*.5f, p.z*2.f), 2))*.7f; }, spotAt(-28.7f, 4.f, -7.2f), spotAt(-26.f, 11.3f, -4.f), .08f); } }
+  // the hanging tower with the olive tree
+  { part(); At t(-35.75f, -2.2f); { With m((uint8_t)PLASTER); lathe({ {1.68f,7.3f}, {1.66f,8.7f}, {1.74f,8.8f}, {1.74f,8.95f}, {1.8f,9.0f}, {1.88f,9.4f}, {.01f,9.45f} }, 40); } lip(1.9f, 9.45f, .06f, .14f); lip(1.76f, 8.85f, .04f, .14f); lip(1.78f, 7.24f, .16f, .2f); for (float e : { -1.28f, -.78f, -.02f, .48f, 1.2f }) { With d((uint8_t)DARK); V3 c(sinf(e)*1.685f, 8.12f, cosf(e)*1.685f), s(cosf(e)*.07f, 0, -sinf(e)*.07f), u(0, .25f, 0); quad(c-s-u, c+s-u, c+s+u, c-s+u); }
+    { vector<P2> c; for (int i = 0; i <= 12; i++) { float e = PI/2*(i/12.f)-PI/2; c.push_back({ cosf(e)*1.84f+.001f, 7.15f+sinf(e)*1.22f }); } turned(TILE, c, 44); With r((uint8_t)TRIM); for (int k = 0; k < 14; k++) { float e = k*2*PI/14; vector<V3> l; for (int i = 0; i <= 8; i++) { float s = -PI/2*i/8.f; l.push_back(V3(sinf(e)*cosf(s)*1.86f, 7.15f+sinf(s)*1.24f, cosf(e)*cosf(s)*1.86f)); } tube(l, vector<float>(9, .035f), 5); } }
+    { With u(move(V3(0, 9.5f, 0))); ringRail(1.82f, .52f, 30); } With w((uint8_t)WOOD); tube({ V3(.35f,9.5f,0), V3(.15f,10.6f,.1f), V3(.05f,11.6f,.1f), V3(-.6f,12.5f,.1f) }, { .16f, .13f, .11f, .06f }, 8); tube({ V3(.55f,9.5f,.1f), V3(.62f,10.6f,.2f), V3(.5f,11.7f,.1f), V3(1.1f,12.8f,.1f) }, { .15f, .12f, .10f, .05f }, 8); tube({ V3(.05f,11.6f,.1f), V3(.1f,12.8f,0), V3(.2f,13.8f,0) }, { .09f, .06f, .03f }, 6); }
+  { part(); for (auto& l : { V3(-36.9f,12.7f,.62f), V3(-36.2f,13.7f,.72f), V3(-35.2f,14.1f,.8f), V3(-34.3f,13.4f,.78f), V3(-34.0f,12.5f,.55f), V3(-35.6f,12.9f,.6f) }) leaves(spotAt(l.x, l.y, -2.2f), V3(l.z, l.z*.72f, l.z), 520, .17f); }
+}
+void rocksLeft() {
+  // behind and under the butterfly face, up to the castle: the face lies in it
+  { part(); crag({ { -29.3f, 25.3f, -10.8f, V3(1.6f,1.85f,1.2f) }, { -28.2f, 26.2f, -10.9f, V3(1.0f,1.0f,.9f) }, { -30.9f, 23.8f, -10.6f, V3(1.35f,1.7f,1.2f) }, { -32.2f, 22.6f, -10.2f, V3(1.3f,2.2f,1.2f) }, { -30.0f, 21.2f, -10.4f, V3(2.2f,2.2f,1.2f) }, { -33.6f, 20.4f, -9.4f, V3(1.7f,1.5f,1.4f) }, { -35.2f, 19.6f, -8.8f, V3(1.3f,1.1f,1.2f) } }, .13f, .4f); }
+  { part(); crag({ { -27.0f, 24.6f, -11.4f, V3(1.0f,2.0f,1.0f) }, { -26.6f, 22.0f, -11.2f, V3(.9f,2.2f,1.0f) }, { -26.7f, 19.4f, -11.0f, V3(.8f,1.9f,1.0f) } }, .13f, .3f); }
+  { part(); crag({ { -36.2f, 14.6f, -8.2f, V3(1.7f,1.5f,1.2f) }, { -37.0f, 12.6f, -7.2f, V3(1.4f,2.2f,1.5f) }, { -35.0f, 13.4f, -7.8f, V3(1.6f,2.4f,1.0f) }, { -34.2f, 8.6f, -7.0f, V3(2.0f,3.8f,1.0f) }, { -36.8f, 9.0f, -6.0f, V3(1.4f,2.0f,1.2f) } }, .14f, .7f); }
+  next_++;
+  { part(); With q(layer(-9.2f)); With m((uint8_t)STONE); box(V3(-34.4f,.4f,-1.f), V3(-31.f,18.4f,0)); }
+  { part(); crag({ { -23.35f, 12.7f, -6.4f, V3(.72f,1.35f,.6f) } }, .1f, .4f); }
+  // the layered rocks at the foot
+  { part(); crag({ { -31.2f, 5.0f, -3.2f, V3(2.1f,1.7f,1.3f) }, { -32.4f, 3.2f, -2.2f, V3(1.4f,1.5f,1.2f) }, { -29.0f, 2.6f, -2.0f, V3(3.2f,1.4f,1.4f) } }, .13f, 1.3f, .5f); }
+  { part(); crag({ { -24.8f, 5.6f, -4.6f, V3(2.7f,1.6f,1.0f) }, { -22.3f, 5.2f, -3.8f, V3(1.2f,1.5f,1.0f) }, { -24.2f, 2.6f, -2.0f, V3(3.4f,1.5f,1.5f) }, { -21.0f, 3.2f, -2.4f, V3(1.6f,1.2f,1.2f) } }, .13f, 1.2f, .7f); }
+  { part(); crag({ { -34.6f, 4.8f, -3.6f, V3(1.4f,1.15f,1.0f) }, { -36.4f, 2.6f, -3.0f, V3(1.7f,1.9f,1.4f) }, { -34.0f, 2.0f, -3.2f, V3(1.4f,1.6f,1.1f) } }, .14f, .7f); }
+  // what the hidden face stands on, the rocks beside and behind it, the sand over it
+  { part(); crag({ { -17.6f, 5.3f, -3.1f, V3(1.0f,.80f,.8f) }, { -16.35f, 5.35f, -3.1f, V3(.95f,.72f,.8f) }, { -17.2f, 4.4f, -2.7f, V3(2.0f,.62f,1.0f) }, { -19.4f, 4.5f, -3.0f, V3(1.5f,.75f,.9f) } }, .085f, .9f, 1.2f, ROCK, .62f); }
+  { part(); crag({ { -13.35f, 8.0f, -5.8f, V3(.62f,3.8f,.7f) }, { -13.5f, 13.6f, -7.0f, V3(1.1f,3.0f,1.0f) }, { -13.9f, 15.8f, -7.6f, V3(1.3f,1.3f,1.0f) } }, .11f, .4f); }
+  { part(); With q(layer(-8.9f)); mound({ {-19.6f,14.2f},{-19.3f,15.1f},{-17.9f,15.9f},{-16.4f,17.2f},{-15.3f,18.4f},{-14.2f,18.6f},{-12.9f,17.8f},{-12.0f,17.0f},{-12.1f,14.6f},{-15.f,13.4f} }, 1.7f, 2.2f, SAND, .12f); }
+  { part(); With q(layer(-9.2f)); With m((uint8_t)STONE); for (int i = 0; i < 8; i++) stone(V3(-16.15f+dice.in(-.04f,.04f), 16.4f+i*.28f, -1.2f), V3(-14.95f+dice.in(-.05f,.05f), 16.67f+i*.28f, 0), .01f, .03f); }
+  { part(); With q(layer(-7.6f)); With m((uint8_t)PLASTER); wall(-15.4f, -10.3f, level(4.f), level(12.4f), { { -13.0f,-11.4f,5.f,10.8f } }, 0, -1.2f); }
+  // the stairs from the sand to the booth, left
+  next_++;      // see s_foot.h
+}

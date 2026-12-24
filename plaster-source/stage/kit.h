@@ -1,0 +1,71 @@
+// kit.h : what the stage is built from. Everything is written in metres; `put` places it.
+#pragma once
+#include "core.h"
+enum Mat : uint8_t { PLASTER, STONE, ROCK, MARBLE, TILE, SAND, DARK, LED, GLOW, LEAF, WOOD, GROUND, FLESH, TRIM, LAMP, VOID_, COPPER, SHELL, PANE, REEF };
+struct Place { V3 o{0,0,0}, x{1,0,0}, y{0,1,0}, z{0,0,1}; V3 at(V3 p) const { return o+x*p.x+y*p.y+z*p.z; } V3 way(V3 n) const { return unit(x*(n.x/dot(x,x))+y*(n.y/dot(y,y))+z*(n.z/dot(z,z))); }
+  Place in(Place b) const { Place r; r.o = at(b.o); r.x = x*b.x.x+y*b.x.y+z*b.x.z; r.y = x*b.y.x+y*b.y.y+z*b.y.z; r.z = x*b.z.x+y*b.z.y+z*b.z.z; return r; } };
+inline Place move(V3 o) { Place p; p.o = o; return p; } inline Place turnY(float a) { Place p; p.x = rotY(p.x, a); p.y = rotY(p.y, a); p.z = rotY(p.z, a); return p; } inline Place turnX(float a) { Place p; p.x = rotX(p.x, a); p.y = rotX(p.y, a); p.z = rotX(p.z, a); return p; } inline Place turnZ(float a) { Place p; p.x = rotZ(p.x, a); p.y = rotZ(p.y, a); p.z = rotZ(p.z, a); return p; } inline Place size(float s) { return Place{V3(), V3(s,0,0), V3(0,s,0), V3(0,0,s)}; }
+inline Place size(V3 s) { return Place{V3(), V3(s.x,0,0), V3(0,s.y,0), V3(0,0,s.z)}; }
+Place put; uint8_t mat = PLASTER; uint16_t obj = 0; Rng dice(7);
+struct With { Place old; uint8_t om; With(Place p) : old(put), om(mat) { put = put.in(p); } With(uint8_t m) : old(put), om(mat) { mat = m; } With(Place p, uint8_t m) : old(put), om(mat) { put = put.in(p); mat = m; } ~With() { put = old; mat = om; } };
+inline u32 point(V3 p) { world.p.push_back(put.at(p)); world.n.push_back(32767); world.n.push_back(32767); return (u32)world.p.size()-1; }
+inline u32 point(V3 p, V3 n) { world.p.push_back(put.at(p)); int16_t o[2]; packNormal(put.way(n), o); world.n.push_back(o[0]); world.n.push_back(o[1]); return (u32)world.p.size()-1; }
+inline void tri(u32 a, u32 b, u32 c) { world.t.push_back(a); world.t.push_back(b); world.t.push_back(c); world.mat.push_back(mat); world.obj.push_back(obj); }
+inline void quad(V3 a, V3 b, V3 c, V3 d) { u32 i = point(a), j = point(b), k = point(c), l = point(d); tri(i, j, k); tri(i, k, l); }
+inline void hexa(const V3* v) { u32 i[8]; for (int k = 0; k < 8; k++) i[k] = point(v[k]); const int f[6][4] = {{0,1,2,3},{5,4,7,6},{4,0,3,7},{1,5,6,2},{3,2,6,7},{4,5,1,0}}; for (auto& q : f) { tri(i[q[0]], i[q[1]], i[q[2]]); tri(i[q[0]], i[q[2]], i[q[3]]); } }
+inline void box(V3 a, V3 b) { V3 v[8] = {{a.x,a.y,b.z},{b.x,a.y,b.z},{b.x,b.y,b.z},{a.x,b.y,b.z},{a.x,a.y,a.z},{b.x,a.y,a.z},{b.x,b.y,a.z},{a.x,b.y,a.z}}; hexa(v); }
+// A stone: a box with broken edges, a little crooked.
+inline void stone(V3 a, V3 b, float crooked = .02f, float edge = .035f) {
+  V3 c = (a+b)*.5f, h = (b-a)*.5f; edge = min(edge, min(h.x, min(h.y, h.z))*.4f); float ta = dice.in(-1,1)*crooked, tb = dice.in(-1,1)*crooked; V3 off(0, 0, dice.in(-1,1)*crooked*1.4f); V3 v[8]; int n = 0; auto q = [&](float x, float y, float z) { V3 p(x*h.x, y*h.y, z*h.z); p = rotY(rotX(p, ta*.5f), tb*.5f); return c+p+off; };
+  float ix = 1-edge/h.x, iy = 1-edge/h.y, iz = 1-edge/h.z; V3 f[4] = {q(-ix,-iy,1),q(ix,-iy,1),q(ix,iy,1),q(-ix,iy,1)}, g[4] = {q(-1,-1,iz),q(1,-1,iz),q(1,1,iz),q(-1,1,iz)}, r[4] = {q(-1,-1,-1),q(1,-1,-1),q(1,1,-1),q(-1,1,-1)}; quad(f[0], f[1], f[2], f[3]); for (int i = 0; i < 4; i++) { int j = (i+1)&3; quad(g[i], g[j], f[j], f[i]); quad(r[i], r[j], g[j], g[i]); } quad(r[1], r[0], r[3], r[2]);
+}
+// ---- walls with openings. The wall is a drawing in x and y; `bend` may roll it round a tower.
+struct Opening { float x0, x1, yb, ys, rise = -1, p = 2; float top(float x) const { float h = (x1-x0)*.5f, t = (x-(x0+x1)*.5f)/h, r = rise < 0 ? h : rise; return ys+r*(p == 2 ? sqrtf(max(0.f, 1-t*t)) : powf(max(0.f, 1-powf(fabsf(t), p)), 1/p)); } };      // p: 2 = round, more = flatter with round corners
+typedef std::function<float(float,int)> Edge;      // height of an edge at x, seen from the left (-1) or the right (+1)
+inline Edge level(float y) { return [y](float, int) { return y; }; }
+inline Edge steps(vector<std::pair<float,float>> p) { return [p](float x, int side) { for (size_t i = 0; i+1 < p.size(); i++) { if (x > p[i].first && x < p[i+1].first || (x == p[i].first && side > 0 && p[i+1].first > p[i].first) || (x == p[i+1].first && side < 0 && p[i+1].first > p[i].first)) { float w = p[i+1].first-p[i].first; return mixf(p[i].second, p[i+1].second, w > 0 ? (x-p[i].first)/w : 0); } } return x <= p.front().first ? p.front().second : p.back().second; }; }
+typedef std::function<V3(float,float,float)> Bend; inline V3 straight(float x, float y, float z) { return V3(x, y, z); }
+inline void wall(float x0, float x1, Edge bottom, Edge top, vector<Opening> open, float zf, float zb, Bend bend = straight, float grain = .22f, vector<float> marks = {}) {
+  vector<float> xs{x0, x1}; for (float m : marks) xs.push_back(m); for (auto& o : open) { xs.push_back(o.x0); xs.push_back(o.x1); int n = max(10, (int)((o.x1-o.x0)*PI/2/.16f)); for (int i = 1; i < n; i++) xs.push_back((o.x0+o.x1)*.5f-cosf(PI*i/n)*(o.x1-o.x0)*.5f); } int n = (int)((x1-x0)/grain); if (bend.target_type() != typeid(V3(*)(float,float,float))) for (int i = 1; i < n; i++) xs.push_back(mixf(x0, x1, (float)i/n)); std::sort(xs.begin(), xs.end()); vector<float> x; for (float v : xs) if (v >= x0-1e-5f && v <= x1+1e-5f && (x.empty() || v-x.back() > 1e-3f)) x.push_back(v);
+  typedef vector<std::pair<float,float>> Solid; auto solid = [&](float at, int side) { float lo = bottom(at, side), hi = top(at, side); Solid s; if (hi <= lo+1e-4f) return s; vector<std::pair<float,float>> h; for (auto& o : open) if ((at > o.x0+1e-4f || (side > 0 && at > o.x0-1e-4f)) && (at < o.x1-1e-4f || (side < 0 && at < o.x1+1e-4f))) h.push_back({ o.yb, o.top(at) }); std::sort(h.begin(), h.end()); float y = lo; for (auto& q : h) { if (q.first > y+1e-4f) s.push_back({ y, min(q.first, hi) }); y = max(y, q.second); } if (hi > y+1e-4f) s.push_back({ y, hi }); return s; };
+  auto side = [&](float at, float lo, float hi) { if (hi-lo > 1e-4f) quad(bend(at, lo, zf), bend(at, lo, zb), bend(at, hi, zb), bend(at, hi, zf)); }; Solid before; float last = x[0];
+  auto seam = [&](float at, const Solid& a, const Solid& b) { vector<float> y; for (auto& q : a) { y.push_back(q.first); y.push_back(q.second); } for (auto& q : b) { y.push_back(q.first); y.push_back(q.second); } std::sort(y.begin(), y.end()); auto in = [](const Solid& s, float m) { for (auto& q : s) if (m > q.first && m < q.second) return true; return false; }; for (size_t i = 0; i+1 < y.size(); i++) { float m = (y[i]+y[i+1])*.5f; if (y[i+1]-y[i] > 1e-4f && in(a, m) != in(b, m)) side(at, y[i], y[i+1]); } };
+  for (size_t i = 0; i+1 < x.size(); i++) { float a = x[i], b = x[i+1]; Solid sa = solid(a, 1), sb = solid(b, -1); seam(a, before, sa); size_t m = min(sa.size(), sb.size()); if (sa.size() != sb.size()) { if (sa.size() > sb.size()) sa.resize(m); else sb.resize(m); }
+    for (size_t k = 0; k < m; k++) { float a0 = sa[k].first, a1 = sa[k].second, b0 = sb[k].first, b1 = sb[k].second; quad(bend(a,a0,zf), bend(b,b0,zf), bend(b,b1,zf), bend(a,a1,zf)); quad(bend(b,b0,zb), bend(a,a0,zb), bend(a,a1,zb), bend(b,b1,zb)); quad(bend(a,a1,zf), bend(b,b1,zf), bend(b,b1,zb), bend(a,a1,zb)); quad(bend(a,a0,zb), bend(b,b0,zb), bend(b,b0,zf), bend(a,a0,zf)); } before = solid(b, -1); last = b; }
+  seam(last, before, {});
+}
+// The stones around an opening: a ring of wedges and the posts under it.
+inline void ring(const Opening& o, float wide, float zf, float zb, float postTo, bool left = true, bool right = true, float block = .62f) {
+  float cx = (o.x0+o.x1)*.5f, r = (o.x1-o.x0)*.5f, ry = o.rise < 0 ? r : o.rise; int n = max(7, (int)(PI*(r+wide*.5f)/block)|1);
+  for (int i = 0; i < n; i++) { float a = PI*(i+.03f)/n, b = PI*(i+.97f)/n, grow = dice.in(-.05f, .07f), f = zf+dice.in(-.03f, .05f); V3 v[8]; auto q = [&](float t, float w, float z) { float c = cosf(t), s = sinf(t); if (o.p != 2) { c = copysignf(powf(fabsf(c), 2/o.p), c); s = powf(max(0.f, s), 2/o.p); } return V3(cx-c*(r+w), o.ys+s*(ry+w), z); }; v[0] = q(a,0,f); v[3] = q(a,wide+grow,f); v[2] = q(b,wide+grow,f); v[1] = q(b,0,f); for (int k = 0; k < 4; k++) { v[4+k] = v[k]; v[4+k].z = zb; } std::swap(v[1], v[3]); std::swap(v[5], v[7]); hexa(v); }
+  for (int s = 0; s < 2; s++) { if (s ? !right : !left) continue; float y = o.ys; int k = 0; while (y > postTo+.05f) { float h = min(dice.in(.45f, .68f), y-postTo), w = wide+(k++&1 ? .16f : 0)+dice.in(-.04f, .05f); float x = s ? o.x1 : o.x0-w; stone(V3(x, y-h+.02f, zb), V3(x+w, y, zf+dice.in(-.02f, .04f)), .008f); y -= h; } }
+}
+// ---- turned things: a drawing (radius, height) taken round an axis
+inline void lathe(const vector<std::pair<float,float>>& c, int seg = 32, float from = 0, float to = 2*PI, std::function<float(float,float)> press = nullptr) {
+  int n = (int)c.size(); vector<u32> id((seg+1)*n); auto at = [&](int i, int j) { float a = mixf(from, to, (float)j/seg), r = c[i].first*(press ? press(a, c[i].second) : 1); return V3(sinf(a)*r, c[i].second, cosf(a)*r); };
+  for (int i = 0; i+1 < n; i++) for (int j = 0; j < seg; j++) { V3 a = at(i,j), b = at(i,j+1), d = at(i+1,j+1), e = at(i+1,j); auto nn = [&](int jj) { float an = mixf(from, to, (float)jj/seg); float dr = c[i+1].first-c[i].first, dy = c[i+1].second-c[i].second; V3 m(sinf(an)*dy, -dr, cosf(an)*dy); return unit(m); }; if (press) { quad(a, b, d, e); continue; } V3 n0 = nn(j), n1 = nn(j+1); u32 p = point(a, n0), q = point(b, n1), r = point(d, n1), s = point(e, n0); if (c[i].first > 1e-4f) tri(p, q, r); if (c[i+1].first > 1e-4f) tri(p, r, s); }
+}
+inline void ball(V3 c, float r, int seg = 16) { With w(move(c)); vector<std::pair<float,float>> p; for (int i = 0; i <= seg/2; i++) { float a = PI*i/(seg/2)-PI/2; p.push_back({ cosf(a)*r, sinf(a)*r }); } lathe(p, seg); }
+// A tube along points with a thickness at each.
+inline void tube(const vector<V3>& c, const vector<float>& r, int seg = 8, float flat = 1) {
+  int n = (int)c.size(); vector<u32> id(n*seg); V3 up(0, 0, 1); for (int i = 0; i < n; i++) { V3 t = unit(c[min(i+1, n-1)]-c[max(i-1, 0)]); V3 a = unit(cross(fabsf(dot(t, up)) > .95f ? V3(0, 1, 0) : up, t)), b = cross(t, a); for (int j = 0; j < seg; j++) { float w = 2*PI*j/seg; V3 m = a*cosf(w)+b*(sinf(w)*flat); id[i*seg+j] = point(c[i]+m*r[i], unit(a*cosf(w)+b*(sinf(w)/flat))); } }
+  for (int i = 0; i+1 < n; i++) for (int j = 0; j < seg; j++) { int k = (j+1)%seg; u32 a = id[i*seg+j], b = id[i*seg+k], d = id[(i+1)*seg+k], e = id[(i+1)*seg+j]; tri(a, b, d); tri(a, d, e); }
+  for (int e = 0; e < 2; e++) { u32 m = point(c[e ? n-1 : 0]); for (int j = 0; j < seg; j++) tri(id[(e ? n-1 : 0)*seg+j], id[(e ? n-1 : 0)*seg+(j+1)%seg], m); }
+}
+inline void rod(V3 a, V3 b, float r, int seg = 5) { tube({ a, b }, { r, r }, seg); }
+// ---- shapes from a distance function, meshed as a net over the surface
+typedef std::function<float(V3)> Shape;
+inline void net(const Shape& f, V3 lo, V3 hi, float cell, bool soft = true) {
+  int nx = (int)ceilf((hi.x-lo.x)/cell)+2, ny = (int)ceilf((hi.y-lo.y)/cell)+2, nz = (int)ceilf((hi.z-lo.z)/cell)+2; lo = lo-V3(cell*.5f); vector<float> d((size_t)nx*ny*nz); const int K = 8;      // coarse blocks far from the surface are skipped
+  int bx = (nx+K-1)/K, by = (ny+K-1)/K, bz = (nz+K-1)/K; parallel(bx*by*bz, 4, [&](int q) { int X = q%bx*K, Y = q/bx%by*K, Z = q/(bx*by)*K; int xe = min(nx, X+K), ye = min(ny, Y+K), ze = min(nz, Z+K); V3 m = lo+V3((X+K*.5f)*cell, (Y+K*.5f)*cell, (Z+K*.5f)*cell); float c = f(m); if (fabsf(c) > cell*K*1.75f) { for (int z = Z; z < ze; z++) for (int y = Y; y < ye; y++) for (int x = X; x < xe; x++) d[((size_t)z*ny+y)*nx+x] = c; return; } for (int z = Z; z < ze; z++) for (int y = Y; y < ye; y++) for (int x = X; x < xe; x++) d[((size_t)z*ny+y)*nx+x] = f(lo+V3(x*cell, y*cell, z*cell)); });
+  vector<u32> id((size_t)nx*ny*nz, ~0u); auto D = [&](int x, int y, int z) { return d[((size_t)z*ny+y)*nx+x]; }; vector<V3> pts; vector<size_t> where;
+  for (int z = 0; z+1 < nz; z++) for (int y = 0; y+1 < ny; y++) for (int x = 0; x+1 < nx; x++) { float v[8]; int m = 0; for (int i = 0; i < 8; i++) { v[i] = D(x+(i&1), y+(i>>1&1), z+(i>>2)); if (v[i] < 0) m |= 1<<i; } if (!m || m == 255) continue; V3 s; int n = 0; static const int e[12][2] = {{0,1},{2,3},{4,5},{6,7},{0,2},{1,3},{4,6},{5,7},{0,4},{1,5},{2,6},{3,7}}; for (auto& q : e) if ((m>>q[0]&1) != (m>>q[1]&1)) { float t = v[q[0]]/(v[q[0]]-v[q[1]]); V3 a(q[0]&1, q[0]>>1&1, q[0]>>2), b(q[1]&1, q[1]>>1&1, q[1]>>2); s += mix(a, b, t); n++; } size_t k = ((size_t)z*ny+y)*nx+x; id[k] = (u32)pts.size(); pts.push_back(lo+(V3((float)x,(float)y,(float)z)+s/(float)n)*cell); where.push_back(k); }
+  vector<V3> nn(pts.size()); if (soft) parallel((int)pts.size(), 512, [&](int i) { V3 p = pts[i]; float h = cell*.6f; nn[i] = unit(V3(f(p+V3(h,0,0))-f(p-V3(h,0,0)), f(p+V3(0,h,0))-f(p-V3(0,h,0)), f(p+V3(0,0,h))-f(p-V3(0,0,h)))); });
+  u32 base = (u32)world.p.size(); for (size_t i = 0; i < pts.size(); i++) soft ? point(pts[i], nn[i]) : point(pts[i]);
+  auto face = [&](size_t a, size_t b, size_t c, size_t e, bool flip) { u32 i = id[a], j = id[b], k = id[c], l = id[e]; if (i == ~0u || j == ~0u || k == ~0u || l == ~0u) return; i += base; j += base; k += base; l += base; if (flip) std::swap(j, l); tri(i, j, k); tri(i, k, l); }; size_t sx = 1, sy = nx, sz = (size_t)nx*ny;
+  for (int z = 1; z+1 < nz; z++) for (int y = 1; y+1 < ny; y++) for (int x = 1; x+1 < nx; x++) { size_t k = ((size_t)z*ny+y)*nx+x; bool in = d[k] < 0; if (in != (d[k+sx] < 0)) face(k-sy-sz, k-sz, k, k-sy, !in); if (in != (d[k+sy] < 0)) face(k-sx-sz, k-sx, k, k-sz, !in); if (in != (d[k+sz] < 0)) face(k-sx-sy, k-sy, k, k-sx, !in); }
+}
+inline float ell(V3 p, V3 r) { float k = len(p/r), g = len(p/(r*r)); return g > 1e-9f ? k*(k-1)/g : -min(r.x, min(r.y, r.z)); }
+inline float cap(V3 p, V3 a, V3 b, float ra, float rb) { V3 d = b-a; float t = clampf(dot(p-a, d)/dot(d, d), 0, 1); return len(p-a-d*t)-mixf(ra, rb, t); }
+inline float smin(float a, float b, float k) { float h = max(k-fabsf(a-b), 0.f)/k; return min(a, b)-h*h*h*k/6; } inline float smax(float a, float b, float k) { return -smin(-a, -b, k); }
+inline float slab(V3 p, V3 h, float r = 0) { V3 q = vabs(p)-h+V3(r); return len(vmax(q, V3(0)))+min(max(q.x, max(q.y, q.z)), 0.f)-r; }

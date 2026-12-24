@@ -1,9 +1,13 @@
 **New in this version**
 
-- The whole app now comes in white and in dark grey, not only the full-screen player: pages, menus, dialogs and the mini player. The moon or the sun after SEARCH, at the top of the pages, changes between them. The button in the player does the same.
-- The pages start in the mode that your player already has. Until you choose one, that is the colour mode of Windows.
-- Spotify: on the page of an artist without a picture the songs were white on white. Now they are easy to read, and so is the small writing on a chosen song.
-- Removing Plaster, or choosing the apps again, no longer stops when a virus scanner looks at one of its files at that moment.
+- **Eight colours of plaster.** The moon and the sun have become a menu: Bright and Dark as before, and new Crimson, Malachite, Lapis, Umber, Sandstone and Rose Quartz. It stands after SEARCH at the top of the pages and at the top right of the full-screen player. It stays open, so you can try one after another.
+- The colour goes through the whole app: walls, breaks, cast words, the concrete bar, menus, dialogs, the mini player, the room and its drawings. The crystals keep the colours of the cover.
+- **Themes.** Above the colours you now choose between two themes for the full-screen player. **Shards** is the plaster room with the record, as before. **DJ Set** is new: a festival stage, 2026 or 2018, with your cover on its screens, lamps in the colours of the cover and a crowd that jumps while the song plays. The lights follow the beat, wait in the quiet parts and open on the drop. The lyrics stand left and right of the stage, drawn in chalk in the colours of the cover, and the lowest row drips.
+- For these lights the helper measures how loud Apple Music or Spotify is while a stage is on the screen. It hears neither the microphone nor other programs, and records nothing.
+- **Apple Music 1.1795.15105** wears the look too. With an older Plaster this version keeps its own look.
+- **Shuffle** and **Repeat** are no longer cut off in the full-screen player of Apple Music.
+- In coloured plasters the wall that closes over the player had the wrong colour for a moment. It is right now.
+- Your choice from before stays.
 
 **You have version 1.0.0?** It can't update itself yet. Download the setup below once and open it. Your choices stay.
 

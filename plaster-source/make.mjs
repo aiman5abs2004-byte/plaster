@@ -8,10 +8,9 @@ import os from 'node:os';
 import path from 'node:path';
 
 const room = (aspect, layers) => `bakes.room(${aspect},1350,3,4,[${layers}])`;
-// The last two are the button for the dark and the light mode: signs instead of words, drawn in a field of 18.
-const moon = 'M7.75,0.39A8.7,8.7 0 1 0 17.61,10.25A7,7 0 0 1 7.75,0.39Z';
-const sun = 'M4.5,9A4.5,4.5 0 1 1 13.5,9A4.5,4.5 0 1 1 4.5,9ZM15.1,7.65L18,7.65L18,10.35L15.1,10.35ZM14.27,12.36L16.32,14.41L14.41,16.32L12.36,14.27ZM10.35,15.1L10.35,18L7.65,18L7.65,15.1ZM5.64,14.27L3.59,16.32L1.68,14.41L3.73,12.36ZM2.9,10.35L0,10.35L-0,7.65L2.9,7.65ZM3.73,5.64L1.68,3.59L3.59,1.68L5.64,3.73ZM7.65,2.9L7.65,0L10.35,-0L10.35,2.9ZM12.36,3.73L14.41,1.68L16.32,3.59L14.27,5.64Z';
-const row = `[['HOME'],['NEW'],['RADIO'],['LIBRARY'],['PLAYLISTS'],['SEARCH'],['MOON',{shape:'${moon}'}],['SUN',{shape:'${sun}'}]]`;
+// The last one is the button for the colour of the plaster: a sign instead of a word, drawn in a field of 30 by 18.
+const colour = 'M9,.3A8.7,8.7 0 1 1 9,17.7A8.7,8.7 0 1 1 9,.3ZM9,3A6,6 0 0 0 9,15ZM21,6.6L30,6.6L25.5,12.1Z';
+const row = `[['HOME'],['NEW'],['RADIO'],['LIBRARY'],['PLAYLISTS'],['SEARCH'],['COLOUR',{shape:'${colour}',across:30}]]`;
 const shelf = "[['RECENTLY ADDED'],['ARTISTS'],['ALBUMS'],['SONGS']]";
 const small = 'caps:24,stand:14,subs:5,lights:7,scale:2';
 const large = 'caps:62,margin:44,stand:28,edge:.7,look:[-28,32],subs:4,lights:7,scale:2';

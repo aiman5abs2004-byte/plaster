@@ -21,10 +21,10 @@ static class Spotify
     public static readonly HashSet<string> Files = new HashSet<string> { "spotify/theme.css", "spotify/theme.js", "spotify/library.js", "spotify/player.js", "spotify/mini.js", "spotify/mini.css" };
     // Runs before anything of Spotify's own page does, and again after every reload.
     static readonly string Begin = "(()=>{if(window.top!==window||window.__studio||!/^https:\\/\\/xpui\\.app\\.spotify\\.com\\//.test(location.href))return;window.__studio={helper:'http://127.0.0.1:"+Server.Port+"'};"+
-        "const go=()=>{const s=document.createElement('script');s.src='/studio/spotify/theme.js';document.head.append(s)};"+
+        "const go=()=>{for(const n of ['colours.js','spotify/theme.js']){const s=document.createElement('script');s.async=false;s.src='/studio/'+n;document.head.append(s)}};"+
         "if(document.head)go();else new MutationObserver((_,o)=>{if(document.head){o.disconnect();go()}}).observe(document,{childList:true,subtree:true})})()";
 
-    const string Undo = "(()=>{window.__studioTheme?.stop();document.querySelectorAll('[href^=\"/studio/\"],[src^=\"/studio/\"]').forEach(e=>e.remove());delete window.__studio})()";
+    const string Undo = "(()=>{window.__studioTheme?.stop();document.querySelectorAll('[href^=\"/studio/\"],[src^=\"/studio/\"]').forEach(e=>e.remove());delete window.__studio;delete window.plasterColours})()";
 
     public static bool WantNow;
     static int main;                // the process that owns the window
@@ -38,6 +38,7 @@ static class Spotify
 
     public static bool Busy { get { return main != 0 && port != 0 && !linked; } }
     public static bool Worn { get { return main != 0 && port != 0; } }
+    public static int Owner { get { return main; } }
     static readonly string Off = Path.Combine(Helper.Root, @"spotify\off");
     static bool On { get { return !File.Exists(Off); } }
     public static void TurnOff() { try { File.WriteAllText(Off, "While this file is here, Spotify keeps its own look.\r\n"); } catch (Exception problem) { Helper.Tell("The theme could not be turned off: "+problem.Message); } }
@@ -212,11 +213,22 @@ static class Spotify
     static async Task Give(string request, string address)
     {
         string name = new Uri(address).AbsolutePath.Substring(1+Folder.Length), file;
+        // How the music sounds right now (Sound.cs). The answer waits for the next numbers, and the files must not wait for it.
+        if (name == "sound") { var later = Hear(request); return; }
         bool piece, pointer = name == "pointer";
-        file = Server.Find(name, true, out piece);
-        byte[] data = pointer ? Encoding.ASCII.GetBytes(Pointer()) : file == null ? new byte[0] : File.ReadAllBytes(file);
-        byte[] head = Encoding.UTF8.GetBytes("{\"id\":"+Interlocked.Increment(ref numbers)+",\"method\":\"Fetch.fulfillRequest\",\"params\":{\"requestId\":"+Json.Quote(request)+",\"responseCode\":"+(file == null && !pointer ? 404 : 200)+
-            ",\"responseHeaders\":[{\"name\":\"Content-Type\",\"value\":\""+Server.TypeOf(name)+"\"},{\"name\":\"Cache-Control\",\"value\":\""+(piece ? "max-age=86400" : "no-store")+"\"}],\"body\":\"");
+        Colour colour;
+        file = Server.Find(name, true, out piece, out colour);
+        await Hand(request, file == null && !pointer ? 404 : 200, Server.TypeOf(name), piece, pointer ? Encoding.ASCII.GetBytes(Pointer()) : file == null ? new byte[0] : colour != null ? colour.Cast(file) : File.ReadAllBytes(file));
+    }
+    static async Task Hear(string request)
+    {
+        try { await Hand(request, 200, "application/octet-stream", false, await Sound.Next()); }
+        catch (Exception) { }       // the page is gone
+    }
+    static async Task Hand(string request, int code, string type, bool keep, byte[] data)
+    {
+        byte[] head = Encoding.UTF8.GetBytes("{\"id\":"+Interlocked.Increment(ref numbers)+",\"method\":\"Fetch.fulfillRequest\",\"params\":{\"requestId\":"+Json.Quote(request)+",\"responseCode\":"+code+
+            ",\"responseHeaders\":[{\"name\":\"Content-Type\",\"value\":\""+type+"\"},{\"name\":\"Cache-Control\",\"value\":\""+(keep ? "max-age=86400" : "no-store")+"\"}],\"body\":\"");
         // The picture is written into the message directly; a text of it would take three times the memory.
         int long_ = (data.Length+2)/3*4;
         var message = new byte[head.Length+long_+3];

@@ -302,8 +302,8 @@ HRESULT ActivateXaml(const wchar_t* className, REFIID iid, ComRef& result) {
 
 // ---- The look ------------------------------------------------------------------
 // White plaster walls with letters cast in the same plaster, black ash for whatever is
-// chosen, hard edges, and one slab of dark concrete at the bottom of the window. In the dark
-// mode the walls are cast in dark plaster, and whatever is chosen is pale.
+// chosen, hard edges, and one slab of dark concrete at the bottom of the window. In dark
+// plaster whatever is chosen is pale. The other colours are casts of these two (Colours.h).
 #define SOLID(color) LR"(<SolidColorBrush xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Color=")" color LR"("/>)"
 constexpr wchar_t ClearSurface[] = SOLID(L"Transparent");
 // These belong to the pages and change with them; PagePaints in Browsing.h has both colours.
@@ -314,8 +314,9 @@ constexpr wchar_t DustInk[] = SOLID(L"#ff626160");          // 5.3 to 1 on the w
 constexpr wchar_t BlockInk[] = SOLID(L"#F2F1EE");            // the sign left open in a block of ash
 constexpr wchar_t WallJoint[] = SOLID(L"#151617");           // the gap between two pieces of the wall
 constexpr wchar_t MenuFace[] = SOLID(L"#F7F6F4"), MenuEdge[] = SOLID(L"#fF151617");
+constexpr wchar_t QuestionFace[] = SOLID(L"#FfFFFFFf");
 constexpr wchar_t PageTrack[] = SOLID(L"#40151617"), MiniTrack[] = SOLID(L"#42151617");
-// These are the same in both modes.
+// These are the same on light and on dark walls; they are cast in the colour of the walls as well.
 constexpr wchar_t ConcreteFace[] = SOLID(L"#FF2B2B2C");
 constexpr wchar_t ConcreteEdge[] = SOLID(L"#FF5A5A5C");
 constexpr wchar_t PaleInk[] = SOLID(L"#FFF2F1EE");
@@ -1502,7 +1503,9 @@ void AddFullscreenButton(Node& shuffle) {
 
 void CALLBACK Apply(HWND, UINT, UINT_PTR id, DWORD);
 
+#include "Colours.h"
 #include "Stage.h"
+#include "PlasterMenu.h"
 #include "PlayerHud.h"
 #include "Browsing.h"
 
@@ -1690,7 +1693,7 @@ void MiniViewSwitched(InstanceHandle, unsigned) {
 HRESULT PaintMiniBlank() {
     const Node* node = Find(miniBlank.cover);
     return !node ? E_FAIL : SetXaml(*node, L"Background", (LR"(<ImageBrush xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Stretch="UniformToFill" ImageSource=")" +
-        PieceFile(L"cover", PagesDark()) + L"\"/>").c_str());
+        PieceFile(L"cover", PagesPlaster()) + L"\"/>").c_str());
 }
 void CALLBACK MiniSettled(HWND, UINT, UINT_PTR id, DWORD) {
     KillTimer(nullptr, id);

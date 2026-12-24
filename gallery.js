@@ -26,19 +26,38 @@ if (!gl || !gl.getExtension('EXT_color_buffer_float')) {
 gl.getExtension('OES_texture_float_linear');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
-// ---- Dark and light -------------------------------------------------------------
-// Light: white plaster, and the drawings of the edit are pencil and ink on white paper. Dark: the same
-// room cast in dark plaster, and the drawings are chalk on black. Until somebody chooses, the
-// player goes by Windows' own setting. Apple Music keeps the mode for all of its pages and says it in
+// ---- The plaster ----------------------------------------------------------------
+// The room is cast in one of the plasters of colours.js. In the light ones the drawings of the edit are
+// pencil and ink on paper, in the dark ones they are chalk on black. Until somebody chooses, it is white
+// or dark grey, as Windows is set. Apple Music keeps the choice for all of its pages and says it in
 // the address, so the room is right from its first picture.
-const MODE_KEY = 'studio-mode', darkWindows = matchMedia('(prefers-color-scheme: dark)');
-const isMode = value => value === 'dark' || value === 'light';
+const plasters = window.plasterColours, MODE_KEY = 'studio-mode', darkWindows = matchMedia('(prefers-color-scheme: dark)');
+const isMode = plasters.has;
 const chosenMode = () => { try { const kept = localStorage.getItem(MODE_KEY); return isMode(kept) ? kept : null; } catch { return null; } };
 const toldMode = new URLSearchParams(location.search).get('mode');
 let mode = isMode(toldMode) ? toldMode : chosenMode() || (darkWindows.matches ? 'dark' : 'light');
 document.documentElement.dataset.mode = mode;
-// The white of the paper, and the dark plaster in full light (the same as in scene.js), as light.
-const PAPER = [1.10, 1.093, 1.074], DARK = [.0730, .0716, .0692];
+// The bare wall in front of the room is of the same plaster.
+const paintWall = () => { const wall = document.getElementById('wall'); if (wall) wall.style.background = `rgb(${plasters.tint(mode, plasters.dark(mode) ? [76, 74, 72] : [238, 237, 234])})`; };
+paintWall();
+// The theme says which room it is: the walls with the shards, or one of the stages (mainstage.js), where the
+// cover is on the screens. It is kept in the same way.
+const THEME_KEY = 'studio-theme', isTheme = id => plasters.rooms.includes(id), chosenTheme = () => { try { const kept = localStorage.getItem(THEME_KEY); return isTheme(kept) ? kept : null; } catch { return null; } };
+const toldTheme = new URLSearchParams(location.search).get('theme');
+let theme = isTheme(toldTheme) ? toldTheme : chosenTheme() || 'shards', wantedTheme = theme;
+document.documentElement.dataset.theme = theme;
+// As light: the white of the paper, dark grey plaster in full light, and letters of it, which are paler so that
+// they can be read. White plaster is simply 1.
+const PAPER = [1.10, 1.093, 1.074], DARK = [.0730, .0716, .0692], PALE = [.367, .360, .348];
+const each = (a, b, f) => a.map((c, i) => f(c, b[i])), between = (a, b, part) => part <= 0 ? a : part >= 1 ? b : each(a, b, (c, d) => c+(d-c)*part);
+// What a plaster is made of. `pale`: what is left of white light on it. `deep`: the dark plaster of the walls.
+// `words`: the letters. `wash`: how it differs from its grey. `floor`: the black under the chalk.
+function coatOf(id) {
+  const dark = plasters.dark(id), linear = rgb => rgb.map(c => c/255 <= .04045 ? c/255/12.92 : ((c/255+.055)/1.055)**2.4);
+  const washed = grey => each(linear(plasters.tint(id, grey)), linear(grey), (c, g) => c/g), wash = washed(dark ? [76, 74, 72] : [238, 237, 234]);
+  return { dark, wash, pale:dark ? null : wash, deep:dark ? each(DARK, wash, (c, w) => c*w) : null, words:dark ? each(PALE, washed([162, 160, 158]), (c, w) => c*w) : between([1, 1, 1], wash, .35),
+    sheet:each(PAPER, wash, (c, w) => c*w), floor:plasters.tint(id, [13, 13, 13]).map(c => c/13*.051) };
+}
 
 const LENS = 1.1;       // focal length, in window heights
 const HORIZON = .593;   // from the top of the window
@@ -53,13 +72,14 @@ const EYE = 2;          // eye height
 //   glow     its first size and its steps  rate     pictures a second at most
 //   record   size, points and smoothing of the record, which is drawn every `turn` pictures
 //   parts    the shadows of the letters take turns       small  half-size pictures of the walls
+//   crowd    how many of the people before a stage come
 const LEVELS = [
-  { points:Infinity, samples:4, glow:[1, 6], rate:125, turn:1, record:{ scale:1,   pixels:8e6,   samples:4 } },
-  { points:3.7e6,    samples:4, glow:[1, 6], rate:76,  turn:1, record:{ scale:.75, pixels:2.2e6, samples:4 } },
-  { points:2.1e6,    samples:2, glow:[1, 6], rate:76,  turn:1, record:{ scale:.6,  pixels:1.2e6, samples:4 }, parts:true },
-  { points:1.3e6,    samples:2, glow:[1, 5], rate:76,  turn:1, record:{ scale:.5,  pixels:.7e6,  samples:2 }, parts:true, small:true },
-  { points:.85e6,    samples:2, glow:[2, 4], rate:38,  turn:1, record:{ scale:.5,  pixels:.45e6, samples:2 }, parts:true, small:true },
-  { points:.42e6,    samples:2, glow:[2, 4], rate:31,  turn:2, record:{ scale:.5,  pixels:.28e6, samples:2 }, parts:true, small:true },
+  { points:Infinity, samples:4, glow:[1, 6], rate:125, turn:1, crowd:1,   record:{ scale:1,   pixels:8e6,   samples:4 } },
+  { points:3.7e6,    samples:4, glow:[1, 6], rate:76,  turn:1, crowd:1,   record:{ scale:.75, pixels:2.2e6, samples:4 } },
+  { points:2.1e6,    samples:2, glow:[1, 6], rate:76,  turn:1, crowd:.85, record:{ scale:.6,  pixels:1.2e6, samples:4 }, parts:true },
+  { points:1.3e6,    samples:2, glow:[1, 5], rate:76,  turn:1, crowd:.68, record:{ scale:.5,  pixels:.7e6,  samples:2 }, parts:true, small:true },
+  { points:.85e6,    samples:2, glow:[2, 4], rate:38,  turn:1, crowd:.52, record:{ scale:.5,  pixels:.45e6, samples:2 }, parts:true, small:true },
+  { points:.42e6,    samples:2, glow:[2, 4], rate:31,  turn:2, crowd:.40, record:{ scale:.5,  pixels:.28e6, samples:2 }, parts:true, small:true },
 ];
 const graphics = (info => String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : ''))(gl.getExtension('WEBGL_debug_renderer_info'));
 // A first guess from the name of the graphics card, until there is something to measure.
@@ -198,6 +218,7 @@ function chooseRoom() {
     if (small) loadRoom(wantedRoom = { best, small:false }).catch(() => { wantedRoom = null; });
   });
 }
+const freeRoom = one => { gl.deleteTexture(one.texture); gl.deleteTexture(one.tint); one.lines?.free(); one.map.free(); };
 async function loadRoom(wanted) {
   const { best, small } = wanted, load = i => picture(best.name+'-'+i+(small ? '-small' : ''));
   // A strong PC unpacks them all at once, a weak one never holds more than one.
@@ -239,7 +260,7 @@ async function loadRoom(wanted) {
   fullScreen(next.map);
   bind(0, next.map.texture);
   for (const name of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, name, gl.NEAREST);
-  if (room) { gl.deleteTexture(room.texture); gl.deleteTexture(room.tint); room.lines?.free(); room.map.free(); }
+  if (room) freeRoom(room);
   room = next;
   sketched = -1;
   wake();
@@ -385,7 +406,7 @@ void main() {
 const roomShader = program(screenVertex, `
 in vec2 vUv; out vec4 color;
 uniform sampler2DArray uRoom; uniform sampler2D uFloor, uShade, uMap;
-uniform vec2 uCamera, uFine; uniform float uAspect, uBaked, uPower, uNight, uSkinFine; uniform sampler2D uSkin;
+uniform vec2 uCamera, uFine; uniform float uAspect, uBaked, uPower, uNight, uSkinFine; uniform vec3 uPale, uDeep; uniform sampler2D uSkin;
 ${BEND}${WHOSE}
 vec3 on(float layer, vec2 s) { return vec3(bend(s.x)/uBaked+.5,s.y,layer); }
 // Milky stone with a light inside, in a colour of the album. Its cut faces stay apart: the one turned
@@ -400,13 +421,13 @@ float beam;   // how much of this point is crystal
 vec3 night(vec4 t, vec3 at, float gain, float fine, float skin) {
   float broken=smoothstep(.37,.45,t.b); vec4 m=textureLod(uRoom,at,fine+mix(2.5,5.,broken)); float mean=m.r/max(m.a,.06);
   float wide=mean*mean*2.*gain, crumb=clamp((t.r*t.r*2.*gain+.0008)/(wide+.0008),.15,2.5);
-  return vec3(${DARK})*pow(max(wide,.0010),.50)*pow(crumb,mix(.85,1.15,broken))*(1.+skin*(1.-broken));
+  return uDeep*pow(max(wide,.0010),.50)*pow(crumb,mix(.85,1.15,broken))*(1.+skin*(1.-broken));
 }
 // skin: the strokes of the trowel here, seen only on dark plaster.
 vec3 light(vec4 t, vec3 at, float gain, float power, vec2 face, float hold, float fine, float skin) {
   beam=smoothstep(.03,.97,(t.b-.45)/.55); float worn=min(1.,t.b/.45), lamp=t.r*t.r*2.*gain, spill=t.g*t.g*4.*(1.-beam)*(1.-beam);
   spill*=spill/(spill+.035); spill/=1.+hold*spill;
-  vec3 plaster=lamp*vec3(1.,1.-.006*worn,1.-.022*worn);
+  vec3 plaster=lamp*vec3(1.,1.-.006*worn,1.-.022*worn)*uPale;
   if (uNight>0.) { plaster=mix(plaster,night(t,at,gain,fine,skin),uNight); spill*=1.-.66*uNight; }
   // Most of the plaster is far from every crystal.
   if (beam<=0.&&spill<.0010) return plaster;
@@ -461,12 +482,20 @@ void main() {
 }`);
 const copyShader = program(screenVertex, `
 in vec2 vUv; uniform sampler2D uImage; out vec4 color; void main() { color=vec4(texture(uImage,vUv).rgb,1.); }`);
+// A picture as if its plaster were grey. The colour of the plaster, and every paler one between it and white,
+// leaves no trace; what is left are the crystals (stone), their light and the cover. uWash is that colour.
+const PLAIN = `
+uniform vec3 uWash;
+vec3 plain(vec3 c, float stone) {
+  const vec3 eye=vec3(.25,.60,.15); float grey=dot(uWash,eye), l=dot(c,eye); vec3 p=uWash-grey; float far=dot(p,p);
+  return far<1e-5?c:c-p*clamp(dot(c-l,p)/far,0.,1.15*l/grey)*(1.-stone);
+}`;
 const downShader = program(screenVertex, `
-in vec2 vUv; uniform sampler2D uImage; uniform vec2 uTexel; uniform float uFirst, uPaint; out vec4 color;
+in vec2 vUv; uniform sampler2D uImage; uniform vec2 uTexel; uniform float uFirst, uPaint; out vec4 color;${PLAIN}
 vec3 tap(vec2 o) {
-  vec3 c=min(texture(uImage,vUv+o*uTexel).rgb,vec3(12.));
-  // Only colour glows: white plaster never does.
-  if (uFirst>.5) { float peak=max(c.r,max(c.g,c.b)), low=min(c.r,min(c.g,c.b)); c*=smoothstep(mix(.10,.22,uPaint),mix(.62,1.1,uPaint),peak)*mix(smoothstep(.22,.62,(peak-low)/max(peak,1e-4)),1.,uPaint*.5); }
+  vec4 t=texture(uImage,vUv+o*uTexel); vec3 c=min(t.rgb,vec3(12.));
+  // Only colour glows: plaster never does, nor does chalk (marked in the alpha).
+  if (uFirst>.5) { vec3 n=plain(c,1.-min(t.a,1.)); float peak=max(n.r,max(n.g,n.b)), low=min(n.r,min(n.g,n.b)); c*=smoothstep(mix(.10,.22,uPaint),mix(.62,1.1,uPaint),peak)*mix(smoothstep(.22,.62,(peak-low)/max(peak,1e-4)),1.,uPaint*.5)*(1.-.85*clamp(t.a-1.,0.,1.)); }
   return c;
 }
 void main() {
@@ -483,7 +512,7 @@ void main() {
   color=vec4(c/16.*uPower,1.);
 }`);
 const finishShader = program(screenVertex, `
-in vec2 vUv; uniform sampler2D uImage, uBloom; uniform vec2 uSize; uniform float uPunch, uBlack, uPaper, uNight; uniform vec3 uInk; out vec4 color;
+in vec2 vUv; uniform sampler2D uImage, uBloom; uniform vec2 uSize; uniform float uPunch, uBlack, uPaper, uNight; uniform vec3 uInk, uFloor; out vec4 color;${PLAIN}
 void main() {
   vec4 image=texture(uImage,vUv); vec3 c=image.rgb; vec2 q=(vUv-vec2(.5,.52))*vec2(1.,.86);
   c*=1.-.10*smoothstep(.34,.86,length(q))*(1.-uBlack);
@@ -499,11 +528,11 @@ void main() {
   // drawings it is bleached, and only its light is left; the ink on it stays black. Dark plaster stays dark
   // in it: its light and shade move apart, and the words turn as white as the chalk before and after them.
   if (uPunch>0.) {
-    float l=dot(c,vec3(.25,.60,.15)), stone=1.-min(image.a,1.);
-    vec3 print=mix(vec3(BLEACH)*(1.-stone*.9),vec3(1.9,1.89,1.87),smoothstep(.02,.62,l)*(1.-stone*.5))+(c-l)*1.6;
+    float l=dot(c,vec3(.25,.60,.15)), stone=1.-min(image.a,1.); vec3 n=plain(c,stone);
+    vec3 print=mix(vec3(BLEACH)*(1.-stone*.9),vec3(1.9,1.89,1.87),smoothstep(.02,.62,l)*(1.-stone*.5))*mix(uWash,vec3(1.),stone)+(n-l)*1.6;
     if (uNight>0.) {
-      float full=max(c.r,max(c.g,c.b)), dye=smoothstep(.15,.45,(full-min(c.r,min(c.g,c.b)))/max(full,1e-4));
-      print=mix(print,mix(mix(mix(uInk*.002+.008,vec3(.112,.110,.106),smoothstep(.014,.084,l)),vec3(1.5,1.49,1.46),smoothstep(.12,.31,l))+(c-l)*1.4,c*1.3,max(stone,dye)),uNight);
+      float full=max(n.r,max(n.g,n.b)), dye=smoothstep(.15,.45,(full-min(n.r,min(n.g,n.b)))/max(full,1e-4));
+      print=mix(print,mix(mix(mix(uInk*.002+.008,vec3(.112,.110,.106)*uWash,smoothstep(.014,.084,l)),vec3(1.5,1.49,1.46),smoothstep(.12,.31,l))+(n-l)*1.4,c*1.3,max(stone,dye)),uNight);
     }
     print=mix(print,c,clamp(image.a-1.,0.,1.));
     c=mix(c,max(print,0.),uPunch*.86);
@@ -511,7 +540,7 @@ void main() {
   float peak=max(c.r,max(c.g,max(c.b,1e-5))), level=peak<.7?peak:.7+.3*(1.-exp((.7-peak)/.3));
   c=mix(c/peak*level,vec3(level),.75*smoothstep(1.6,5.,peak));
   c=pow(c,vec3(1./2.2));
-  c=mix(c,max(c,vec3(.051)),uBlack*(1.-uPaper));
+  c=mix(c,max(c,uFloor),uBlack*(1.-uPaper));
   // Half a step of fixed ordered dither keeps soft shadows free of bands.
   float d=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
   color=vec4(c+d/255.,1.);
@@ -521,12 +550,12 @@ float hash(vec2 p) { vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); ret
 uniform sampler2D uNoise;   // random numbers, made once (gallery.js)
 float soft(vec2 p) { vec2 i=floor(p), f=fract(p); return textureLod(uNoise,(i+f*f*(3.-2.*f)+.5)/256.,0.).r; }
 vec2 pair(vec2 p) { vec2 i=floor(p), f=fract(p); return textureLod(uNoise,(i+f*f*(3.-2.*f)+.5)/256.,0.).rg; }`;
-// Chalk on black, or pencil on white paper. A line has the same strength for the eye on both: what
+// Chalk on black, or pencil on paper. A line has the same strength for the eye on both: what
 // it adds to the black it takes from the white. `over` lays a stroke on what is there already.
 const SHEET = `
-uniform float uPaper; const vec3 PAPER=vec3(${PAPER.map(c => c.toFixed(3))});
-vec3 pencil(float x) { return PAPER*pow(vec3(1.-.90*pow(clamp(x,0.,1.),.58)),vec3(2.2,2.2,2.17)); }
-vec3 crayon(vec3 ink, float thick) { return PAPER*pow(clamp(ink,.015,1.),vec3(thick)); }
+uniform float uPaper; uniform vec3 uSheet;
+vec3 pencil(float x) { return uSheet*pow(vec3(1.-.90*pow(clamp(x,0.,1.),.58)),vec3(2.2,2.2,2.17)); }
+vec3 crayon(vec3 ink, float thick) { return uSheet*pow(clamp(ink,.015,1.),vec3(thick)); }
 vec3 over(vec3 c, float x) { return uPaper>.5?min(c,pencil(x)):max(c,vec3(.92,.90,.84)*x); }`;
 // The room as a drawing, for the pictures of the edit between the lit ones: loose lines along every
 // broken edge, thinner and fainter with the distance, strokes hatched on where the plaster is
@@ -545,7 +574,7 @@ void main() {
   vec4 here=lines(q); float strong=ground?.60:mix(.42,1.,near), shard=smoothstep(.465,.49,here.b);
   bool paper=uPaper>.5; vec3 c=vec3(0.);
   // On paper the pencil has rubbed a soft tone over the walls behind the opening, more with every one.
-  if (paper) c=PAPER*(1.-(ground?0.:1.-near)*SHADE*(.80+.40*soft(vec2(dot(s,vec2(.83,-.56))*5.,dot(s,vec2(.56,.83))*46.)+uRun)));
+  if (paper) c=uSheet*(1.-(ground?0.:1.-near)*SHADE*(.80+.40*soft(vec2(dot(s,vec2(.83,-.56))*5.,dot(s,vec2(.56,.83))*46.)+uRun)));
   vec3 bare=c;
   // Most of the paper stays empty, so every step first looks whether anything is near.
   // Hatching: short fine strokes, brightest along the broken edge, in a direction of its own on
@@ -635,10 +664,27 @@ const camera = { x:0, y:0 };
 const CLEAR = [.60, .68, .76], four = one => [...one, ...one, ...one, ...one];
 const gem = { now:four(CLEAR), from:four(CLEAR), to:four(CLEAR), start:-1e9 };
 let targets, pulse = 0, power = 0;
-// night: how far the room has turned dark, from 0 to 1. paper: whether the drawings are on white.
-const DUSK = .95;       // seconds from one mode to the other
-let night = mode === 'dark' ? 1 : 0, dusk = night, turning = night, paper = mode === 'light';
-const lyrics = window.createGalleryLyrics(gl, { program, LENS, HORIZON, EYE, PAPER, stage, reducedMotion });
+// night: how far the room has turned dark, from 0 to 1. paper: whether the drawings are on paper.
+const DUSK = .95;       // seconds from one plaster to the other
+let last = mode, next = mode, way = 1, night, paper = !plasters.dark(mode);        // what the room was, what it turns into, and how far
+const coat = {};        // what it is made of now
+function mix() {
+  const from = coatOf(last), to = coatOf(next), part = easeInOut(way), of = name => between(from[name] || to[name] || (name === 'deep' ? DARK : [1, 1, 1]), to[name] || from[name] || (name === 'deep' ? DARK : [1, 1, 1]), part);
+  night = +from.dark+(to.dark-from.dark)*part;
+  Object.assign(coat, { pale:of('pale'), deep:of('deep'), words:of('words'), sheet:to.sheet, floor:to.floor });
+  coat.wash = between(coat.pale, each(coat.deep, DARK, (c, d) => c/d), night);
+}
+mix();
+// The words on the main stage: where they stand and how high they are at most, in window heights, and what stays free
+// beside them. Title, timeline and buttons take the same room at the lower edge of every window (in Spotify a little
+// more), so in a low one the words stand further back.
+const HUD = window.parent !== window ? 196 : 160;
+const groundNow = () => window.createMainStage.groundOf(theme, Math.max(innerWidth, 1)/Math.max(innerHeight, 1), { LENS, EYE });
+const mains = {};      // the stages that were opened, by name
+let main = null, closing = 0;
+const onStage = () => theme !== 'shards';
+stage.ground = onStage() ? groundNow() : null;
+const lyrics = window.createGalleryLyrics(gl, { program, LENS, HORIZON, EYE, stage, reducedMotion });
 
 function artRect() {
   const { width:w, height:h, art } = stage;
@@ -658,8 +704,8 @@ function placeModel() {
 function resize() {
   const width = innerWidth, height = innerHeight, dpr = Math.min(devicePixelRatio||1, 2);
   if (!width || !height) return false;
-  if (width === stage.width && height === stage.height && dpr === stage.dpr && stage.level === quality.level && targets) return true;
-  Object.assign(stage, { width, height, dpr, level:quality.level });
+  if (width === stage.width && height === stage.height && dpr === stage.dpr && stage.level === quality.level && stage.theme === theme && targets) return true;
+  Object.assign(stage, { width, height, dpr, level:quality.level, theme, ground:onStage() ? groundNow() : null });
   const { points, samples, glow:[start, steps] } = LEVELS[quality.level], fine = Math.min(dpr, Math.sqrt(points/(width*height)));
   canvas.width = Math.round(width*fine);
   canvas.height = Math.round(height*fine);
@@ -668,23 +714,65 @@ function resize() {
   targets = {
     scene: target(w, h, { depth:true, samples:Math.min(samples, gl.getParameter(gl.MAX_SAMPLES)) }),
     flat: target(w, h),
-    sketch: target(w, h, { kind:gl.R11F_G11F_B10F }),
-    under: target(...half, { kind:gl.R8 }),
-    foot: target(...quarter, { kind:gl.R8 }), cast: target(...quarter, { kind:gl.R8 }), shade: target(...quarter, { kind:gl.R8 }), spare: target(...quarter, { kind:gl.R8 }),
-    floor: target(...quarter, { kind:gl.R16F }),
+    // Only the room with the shards has shadows of the words, a bare floor and drawings of itself. Only a stage has beams of light.
+    ...(onStage() ? { beams:target(...half, { kind:gl.R11F_G11F_B10F }) } : {
+      sketch: target(w, h, { kind:gl.R11F_G11F_B10F }),
+      under: target(...half, { kind:gl.R8 }), spare: target(...quarter, { kind:gl.R8 }),
+      foot: target(...quarter, { kind:gl.R8 }), cast: target(...quarter, { kind:gl.R8 }), shade: target(...quarter, { kind:gl.R8 }),
+      floor: target(...quarter, { kind:gl.R16F }),
+    }),
     bloom: Array.from({ length:steps }, (_, i) => target(Math.max(2, w>>(i+start)), Math.max(2, h>>(i+start)), { kind:gl.R11F_G11F_B10F })),
   };
   sketched = -1;
-  chooseRoom();
+  if (onStage()) openStage(theme).catch(() => {}); else chooseRoom();
   placeModel();
   lyrics.resize?.();
   return true;
 }
-function viewMatrix(mirrored) {
+// The other room is fetched first. Then the wall closes for a moment, as when the player opens, and behind it
+// one room takes the place of the other.
+async function openStage(name) {
+  const one = mains[name] ??= window.createMainStage(gl, { program, bind, clampTexture, screenVertex, HORIZON, fullScreen, picture, wake }, name);
+  if (name === theme) main = one;
+  if (accent?.image && one.art.image !== accent.image) one.setCover(accent.image);
+  one.empty(!accent?.image || window.gallery?.empty);
+  return one.load(Boolean(LEVELS[quality.level].small));
+}
+function dress() {
+  document.documentElement.dataset.theme = theme;
+  record?.setSuspended(onStage());
+  if (onStage()) record?.finishHandoff();
+  drawnPicture = sketched = -1;
+  tellHint();
+}
+const CLOSE = 440;      // milliseconds that the wall takes
+// The wall that closes and the one that opens are a turn of the light each. So the cuts rest from the wish until the
+// new room stands open, and the wall waits until the last cuts are long enough ago: at most a second.
+let leaving = 0, opened = -Infinity;
+const mayTurn = now => lyrics.turnRoom(now, CLOSE) || now-leaving > 3000;
+function changeTheme(now) {
+  if (theme === wantedTheme && !closing) { leaving = 0; return; }
+  wake();
+  const shards = wantedTheme === 'shards', there = shards ? room : mains[wantedTheme]?.ready();
+  if (!there) { if (shards) chooseRoom(); else { const name = wantedTheme; openStage(name).catch(() => { if (wantedTheme === name) wantedTheme = theme; }); } return; }
+  leaving ||= now;
+  if (!closing) { if (mayTurn(now)) { leaving = closing = now; document.body.classList.remove('open'); } return; }
+  if (theme !== wantedTheme) {
+    if (now-closing < CLOSE) return;
+    theme = wantedTheme;
+    closing = now;
+    main = mains[theme] ?? null;
+    dress();
+    // Only the room that is seen is kept.
+    if (onStage()) { if (room) freeRoom(room); room = wantedRoom = null; }
+    for (const one of Object.values(mains)) if (one !== main) one.free();
+  } else if (now-closing > 90 && mayTurn(now)) { leaving = closing = 0; opened = now; openRoom(); }
+}
+function viewMatrix(mirrored, lens=LENS, turn=[0, 0]) {
   const { width:w, height:h } = stage, near = 1, far = 6000;
-  const fx = 2*LENS*h/w, fy = 2*LENS, sy = 1-2*HORIZON, side = mirrored ? -1 : 1;
+  const fx = 2*lens*h/w, fy = 2*lens, sy = 1-2*HORIZON, side = mirrored ? -1 : 1;
   const a = (far+near)/(far-near), b = -2*far*near/(far-near);
-  return new Float32Array([fx,0,0,0, 0,fy*side,0,0, 0,sy,a,1, -camera.x*fx, -(EYE+camera.y)*fy, b, 0]);
+  return new Float32Array([fx,0,0,0, 0,fy*side,0,0, turn[0],sy+turn[1],a,1, -camera.x*fx, -(EYE+camera.y)*fy, b, 0]);
 }
 function gemNow(now) {
   const e = easeInOut(Math.max(0, Math.min(1, (now-gem.start)/1400)));
@@ -786,13 +874,13 @@ function drawFloor() {
   floorShader.use();
   bind(0, foot.texture);
   bind(1, cast.texture);
-  bind(2, outline.texture);
+  bind(2, onStage() ? null : outline.texture);
   gl.uniform1i(floorShader.at('uFoot'), 0);
   gl.uniform1i(floorShader.at('uCast'), 1);
   gl.uniform1i(floorShader.at('uRecord'), 2);
   gl.uniform1f(floorShader.at('uAspect'), w/h);
-  gl.uniform4f(floorShader.at('uRecordAt'), (at.x-w/2)/h, at.y/h, at.width/h, at.height/h);
-  gl.uniform1f(floorShader.at('uThere'), outline.there);
+  gl.uniform4f(floorShader.at('uRecordAt'), onStage() ? 99 : (at.x-w/2)/h, at.y/h, at.width/h, at.height/h);
+  gl.uniform1f(floorShader.at('uThere'), onStage() ? 0 : outline.there);
   gl.uniform1f(floorShader.at('uLooks'), LEVELS[quality.level].small ? 9 : 20);
   // Only the floor: everything above the horizon stays as it is.
   gl.enable(gl.SCISSOR_TEST);
@@ -820,6 +908,8 @@ function drawRoom(output) {
   gl.uniform1f(roomShader.at('uBaked'), room.aspect);
   gl.uniform1f(roomShader.at('uPower'), power);
   gl.uniform1f(roomShader.at('uNight'), night);
+  gl.uniform3fv(roomShader.at('uPale'), coat.pale);
+  gl.uniform3fv(roomShader.at('uDeep'), coat.deep);
   bind(5, (skin || targets.shade).texture);
   gl.uniform1i(roomShader.at('uSkin'), 5);
   gl.uniform1f(roomShader.at('uSkinFine'), Math.log2(1.15*SKIN/canvas.height));
@@ -861,6 +951,7 @@ function drawRecord(cut) {
   gl.uniform3fv(drawnShader.at('uInk'), paper ? inks(1, 0, 0, 3) : inks(.80, .06, 0, 3));
   gl.uniform3fv(drawnShader.at('uSecond'), paper ? inks(1, 0, 3, 6) : inks(.42, .03, 3, 6));
   gl.uniform1f(drawnShader.at('uPaper'), paper ? 1 : 0);
+  gl.uniform3fv(drawnShader.at('uSheet'), coat.sheet);
   gl.uniform2f(drawnShader.at('uCast'), 1+1.42*night, -.265*night);
   gl.uniform1f(drawnShader.at('uSeed'), step%53*1.7);
   gl.uniform1f(drawnShader.at('uRun'), cut.index%37*2.3);      // what the pen left out stays the same until the next cut
@@ -900,6 +991,7 @@ function drawSketch(output, cut) {
   gl.uniform4f(sketchShader.at('uHand'), ...ROOM_LOOKS[cut.index%ROOM_LOOKS.length]);
   gl.uniformMatrix4x3fv(sketchShader.at('uGem'), false, gemMatrix(paper ? inks(1, 0) : inks(.80, .06)));
   gl.uniform1f(sketchShader.at('uPaper'), paper ? 1 : 0);
+  gl.uniform3fv(sketchShader.at('uSheet'), coat.sheet);
   bind(4, room.tint);
   gl.uniform1i(sketchShader.at('uTint'), 4);
   fullScreen(output);
@@ -926,6 +1018,8 @@ function finish(now, cut) {
   gl.uniform1f(finishShader.at('uBlack'), cut.black ? 1 : 0);
   gl.uniform1f(finishShader.at('uPaper'), paper ? 1 : 0);
   gl.uniform1f(finishShader.at('uNight'), night);
+  gl.uniform3fv(finishShader.at('uWash'), coat.wash);
+  gl.uniform3fv(finishShader.at('uFloor'), coat.floor);
   gl.uniform1f(finishShader.at('uPunch'), cut.punch);
   gl.uniform3fv(finishShader.at('uInk'), inks(1, 0, 0, 3));
   fullScreen(null);
@@ -935,6 +1029,7 @@ function spread(flat, bloom, painted) {
   downShader.use();
   gl.uniform1i(downShader.at('uImage'), 0);
   gl.uniform1f(downShader.at('uPaint'), painted ? 1 : 0);
+  gl.uniform3fv(downShader.at('uWash'), painted ? [1, 1, 1] : coat.wash);
   let from = flat;
   bloom.forEach((level, i) => {
     bind(0, from.texture);
@@ -956,11 +1051,41 @@ function spread(flat, bloom, painted) {
   gl.disable(gl.BLEND);
 }
 
-let lastFrame = 0, drawn = 0, wasBlack = false, inkPale = false;
+// The stage of the DJ set and the words before it. Its lights follow the beat, which the helper hears for this page as long
+// as a stage is seen (beat.js). In Spotify the helper has no address of its own, only a name among the page's files.
+const beat = window.createBeat(), EAR = location.protocol === 'http:' ? 'ws://'+location.host+'/sound' : 'sound';
+let listened = -1e9;
+function listen() {
+  const now = performance.now();
+  if (pace.playing) listened = now;
+  beat.connect(onStage() && !manual && !document.hidden && now-listened < 60000 ? EAR : null);
+}
+if (!warming) setInterval(listen, 700);
+function drawStage(now, dt, still) {
+  const aspect = stage.width/stage.height;
+  const shade = [0, 1, 2].map(i => coat.pale[i]*.44*(1-night)+coat.deep[i]*.15*night), tone = { pale:coat.pale, deep:coat.deep, night, shade };
+  const state = { ...main.view(now/1000, still, aspect), now, time:now/1000, dt, still, playing:pace.playing, share:LEVELS[quality.level].crowd, ground:stage.ground, hud:[400/stage.height, 1-HUD*.50/stage.height, HUD*.62/stage.height], colours:gem.now, strength:.80+.20*night, beams:targets.beams,
+    beat:beat.step(now, dt, { playing:pace.playing, words:lyrics.onsets(), song:lyrics.songTime(now) }), desk:main.desk };
+  main.step(dt, state);
+  // The words stand on the same ground as the people, seen by the same eye.
+  const seen = main.words(state, stage.ground);
+  Object.assign(camera, { x:seen.x, y:seen.y });
+  frontView.matrix = viewMatrix(false, LENS*seen.near, seen.turn);
+  main.drawBeams(targets.beams, state);
+  begin(targets.scene, true, true, [0, 0, 0, 1]);
+  main.show(targets.scene, state, tone);
+  // Right behind the lines lies a breath of shade on a dark stage and of light on a white one.
+  lyrics.chalked(frontView, camera, { colours:gem.now, rim:[...between([1, 1, 1], coat.deep.map(c => c*.12), night), .56-.02*night], jerk:still ? 0 : main.desk.punch });
+}
+// Nothing on a stage is cut to a drawing: there the light makes the show.
+const WHOLE = { black:false, punch:0, picture:0, index:0 };
+
+let lastFrame = 0, drawn = 0, wasBlack = false, written = 'light';
 function render(now) {
+  changeTheme(now);
   if (!resize() || gl.isContextLost()) return false;
-  if (!room) return false;
-  const time = now/1000, dt = lastFrame ? Math.min(.1, (now-lastFrame)/1000) : 0;
+  if (onStage() ? !main?.ready() : !room) return false;
+  const time = now/1000, dt = lastFrame ? Math.max(0, Math.min(.1, (now-lastFrame)/1000)) : 0;
   lastFrame = now;
   const still = reducedMotion.matches;
   camera.x = still ? 0 : Math.sin(time*.11)*.16+Math.sin(time*.043+1.3)*.08;
@@ -973,24 +1098,19 @@ function render(now) {
   gemNow(now);
   pulse = lyrics.update(now, dt) || 0;
   power = .62+.30*pulse+(still ? 0 : .05*Math.sin(time*.9));
-  const cut = lyrics.cut();
-  // The room turns dark or light slowly, and always the whole way before it turns again. The cuts rest
-  // meanwhile, and the turn counts for their limit. So even somebody who keeps pressing adds no flash.
-  const wanted = mode === 'dark' ? 1 : 0;
-  if (dusk === turning && turning !== wanted && lyrics.turnRoom(now, DUSK*1000)) turning = wanted;
-  lyrics.holdCuts(dusk !== wanted || turning !== wanted);
-  if (dusk !== turning) {
-    dusk += Math.sign(turning-dusk)*Math.min(Math.abs(turning-dusk), dt/DUSK);
-    night = easeInOut(dusk);
-    wake();
-  }
-  if (!cut.black && paper !== (turning === 0)) { paper = !paper; sketched = drawnPicture = -1; }
-  record?.setNight?.(night);
-  lyrics.setMode(night, paper);
-  // The player's own writing is dark on the white room and pale on the dark one. It takes a quarter of a
+  const cut = onStage() ? WHOLE : lyrics.cut();
+  // The room turns into another plaster slowly, and always the whole way before it turns again. The cuts
+  // rest meanwhile, and the turn counts for their limit. So even somebody who keeps pressing adds no flash.
+  if (way === 1 && next !== mode && lyrics.turnRoom(now, DUSK*1000)) { last = next; next = mode; way = 0; mix(); sketched = drawnPicture = -1; }
+  lyrics.holdCuts(onStage() || way < 1 || next !== mode || leaving > 0 || closing > 0 || now-opened < CLOSE);
+  if (way < 1) { way = Math.min(1, way+dt/DUSK); mix(); wake(); }
+  if (!cut.black) paper = !plasters.dark(next);
+  record?.setNight?.(night, coat.deep, coat.pale);
+  lyrics.setMode(night, paper, coat.words, coat.sheet);
+  // The player's own writing is dark on the light rooms and pale on the dark ones. It takes a quarter of a
   // second to turn, and starts so that it is half-way when the floor behind it is middle grey.
-  const pale = night > (turning ? .45 : .94);
-  if (pale !== inkPale) { inkPale = pale; host?.postMessage(pale ? 'stage-ink:pale' : 'stage-ink:dark'); }
+  const dark = plasters.dark(next), ink = (dark === plasters.dark(last) ? way < .5 : dark ? night <= .45 : night > .94) ? last : next;
+  if (ink !== written) { written = ink; host?.postMessage((plasters.dark(ink) ? 'stage-ink:pale' : 'stage-ink:dark')+(plasters.of(ink).ramp ? ':'+ink : '')); }
   if (cut.black !== wasBlack) {
     model.classList.toggle('cut', cut.black);
     wasBlack = cut.black;
@@ -998,12 +1118,13 @@ function render(now) {
   mirrorView.matrix = viewMatrix(true);
   frontView.matrix = viewMatrix(false);
   floorView.matrix = onFloor(frontView.matrix);
+  if (onStage()) { drawStage(now, dt, still); finish(now, cut); return true; }
   if (cut.black) {
     // Every drawing is held for two pictures.
     const drawing = cut.index*1000+Math.floor(cut.picture/2);
     if (drawnPicture !== drawing) { takeOutline(now, true); drawnPicture = drawing; }
     if (room.lines && sketched !== drawing) { gl.disable(gl.BLEND); drawSketch(targets.sketch, cut); sketched = drawing; }
-    begin(targets.scene, !room.lines, false, paper ? [...PAPER, 1] : undefined);
+    begin(targets.scene, !room.lines, false, paper ? [...coat.sheet, 1] : undefined);
     if (room.lines) showSketch();
     lyrics.paint(frontView, camera, true);
     drawRecord(cut);
@@ -1074,7 +1195,7 @@ function measured(draw) {
 function weight(level) {
   const { points, samples, record:{ scale, pixels }, turn } = LEVELS[level], place = modelPlace || { width:1, height:1 };
   return Math.min(points, stage.width*stage.height*stage.dpr**2)*(.7+.075*samples)
-    +Math.min(pixels, place.width*place.height*(Math.max(stage.dpr, 2)*scale)**2)/turn;
+    +(onStage() ? 0 : 1)*Math.min(pixels, place.width*place.height*(Math.max(stage.dpr, 2)*scale)**2)/turn;
 }
 function setLevel(level, now=performance.now()) {
   level = Math.max(0, Math.min(LEVELS.length-1, level));
@@ -1112,7 +1233,7 @@ function watch(now) {
   if (++quality.count < 5 || quality.sum < 1100) return;
   const { level } = quality, long = quality.sum, got = long/quality.count, plan = pace.every*Math.min(pace.best, 16.9), strain = got/plan;
   quality.sum = quality.count = 0;
-  const cost = meter.cost ? meter.cost+(record?.cost?.() || 0)/LEVELS[level].turn : 0, load = cost ? cost/plan : null;
+  const cost = meter.cost ? meter.cost+(onStage() ? 0 : record?.cost?.() || 0)/LEVELS[level].turn : 0, load = cost ? cost/plan : null;
   // How much of its time a level would take from the card at its best.
   const atBest = to => quality.able*weight(to)/(plan*everyAt(to)/everyAt(level));
   // Only pictures that came in time prove anything.
@@ -1237,10 +1358,11 @@ host?.addEventListener('message', event => {
   else if (kind === 'face') { lyrics.setFace(body); wake(); }
   else if (kind === 'focus') { window.gallery.setFocus(Number(body)); wake(); }
   else if (kind === 'record') setRecord(body !== '0');
-  else if (kind === 'mode') setMode(body === 'other' ? mode === 'dark' ? 'light' : 'dark' : body);
+  else if (kind === 'theme') setTheme(body);
+  else if (kind === 'mode') setMode(body === 'other' ? plasters.dark(mode) ? 'light' : 'dark' : body);
 });
 if (!warming) host?.postMessage('stage-listening');
-// The app around this page shows a button for the two modes, and a wall in the same colour while the
+// The app around this page shows a button for the plasters, and a wall in the same colour while the
 // player opens. So it hears which one it is, also from the page that only warms everything up.
 const tellMode = () => host?.postMessage('studio-mode:'+mode);
 function setMode(next, chosen=!isMode(toldMode)) {
@@ -1249,11 +1371,18 @@ function setMode(next, chosen=!isMode(toldMode)) {
   if (next !== mode) {
     mode = next;
     document.documentElement.dataset.mode = mode;
+    paintWall();
     wake();
   }
   tellMode();
 }
 if (!isMode(toldMode)) tellMode();
+function setTheme(next, chosen=!isTheme(toldTheme)) {
+  if (!isTheme(next)) return;
+  if (chosen) try { localStorage.setItem(THEME_KEY, next); } catch {}
+  wantedTheme = next;
+  wake();
+}
 darkWindows.addEventListener('change', () => { if (!isMode(toldMode) && !chosenMode()) setMode(darkWindows.matches ? 'dark' : 'light', false); });
 window.addEventListener('studio-playing', event => {
   if (pace.playing !== event.detail) wake();
@@ -1266,7 +1395,7 @@ window.addEventListener('studio-format', wake);
 // mouse, touch and keyboard do there arrives here and is played back on the record.
 const pad = 'BroadcastChannel' in window ? new BroadcastChannel('studio-input') : null;
 function playInput(data) {
-  if (!data || typeof data.type !== 'string') return;
+  if (!data || typeof data.type !== 'string' || onStage()) return;      // there is no record to play with
   wake();
   const base = { bubbles:true, cancelable:true, clientX:data.x, clientY:data.y, button:data.button, buttons:data.buttons, detail:data.detail };
   if (data.type.startsWith('pointer') || data.type === 'lostpointercapture')
@@ -1277,10 +1406,10 @@ function playInput(data) {
   else if (data.type === 'click' || data.type === 'dblclick') model.dispatchEvent(new MouseEvent(data.type, base));
 }
 let hint = '';
-const tellHint = () => { hint = artworkSurface.title; pad?.postMessage({ hint }); };
+function tellHint() { hint = onStage() ? '' : artworkSurface.title; pad?.postMessage({ hint }); }
 if (pad && !warming) {
   pad.onmessage = event => { if (event.data?.type === 'hello') tellHint(); else playInput(event.data); };
-  setInterval(() => { if (artworkSurface.title !== hint) tellHint(); }, 400);
+  setInterval(() => { if ((onStage() ? '' : artworkSurface.title) !== hint) tellHint(); }, 400);
 }
 // With nothing to play the room is empty: the record fades and the crystals turn clear. It
 // comes back with the next song.
@@ -1296,9 +1425,10 @@ function setRecord(there) {
   wake();
   if (there) {
     // The same song again brings no new cover.
-    if (accent) comeBack = setTimeout(() => { tint(); showRecord(); }, 1300);
+    if (accent) comeBack = setTimeout(() => { tint(); showRecord(); main?.empty(false); }, 1300);
     return;
   }
+  main?.empty(true);
   outline.there = Math.min(outline.there, .999);
   model.classList.remove('ready');
   setAccent([1, 1, 1], performance.now(), true);
@@ -1306,8 +1436,10 @@ function setRecord(there) {
 window.addEventListener('studio-palette', event => {
   if (window.gallery.empty) return;
   clearTimeout(comeBack);
+  if (event.detail.image !== accent?.image) beat.fresh();
   accent = event.detail;
   tint();
+  if (main) { main.setCover(accent.image); main.empty(!accent.image); }
   showRecord();
 });
 canvas.addEventListener('webglcontextlost', event => {
@@ -1318,16 +1450,21 @@ canvas.addEventListener('webglcontextlost', event => {
 window.gallery = {
   stage, pace, gem, setAccent, lyrics, setRecord, quality, setLevel, LEVELS, meter,
   empty:false,
-  ready:() => Boolean(room && (!record || record.ready())),
+  ready:() => Boolean(onStage() ? main?.ready() : room && (!record || record.ready())),
   setArt(rect) { stage.art = rect; placeModel(); lyrics.resize?.(); },
   setFocus(value) { stage.focusTarget = value >= .5 ? 1 : 0; },
   setMode,
   mode:() => mode,
+  setTheme,
+  theme:() => theme,
+  main:() => main,
+  beat,
   // Tests drive the clock themselves.
   test,
   hold() { manual = true; document.getElementById('wall')?.remove(); },
   renderAt(now) { const done = render(now); gl.finish(); return done; },
 };
+if (onStage()) dress();
 quality.settle = performance.now()+2500;
 lyrics.ready.then(() => requestAnimationFrame(tick), () => host?.postMessage('stage-unavailable'));
 })();

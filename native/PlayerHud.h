@@ -10,7 +10,6 @@ struct HudElement {
 
 struct FullscreenHud {
     InstanceHandle root = 0, artwork = 0, toggle = 0, brush = 0, mode = 0;
-    int modeShown = -1;
     InstanceHandle finishPanels[3]{};
     InstanceHandle finishButtons[23]{};
     unsigned finishChoices[5]{};
@@ -55,31 +54,49 @@ constexpr wchar_t StageTrack[] = SOLID(L"#42151617");
 constexpr wchar_t StageSign[] = SOLID(L"#fff2f1ee");       // what stands on a solid block of ink
 constexpr wchar_t StagePanel[] = SOLID(L"#fff7f6f4");
 constexpr wchar_t StagePanelEdge[] = SOLID(L"#Ff151617");
-struct InkTurn { double pale = 0.; bool wanted = false; ULONGLONG at = 0; UINT_PTR timer = 0; };
-thread_local InkTurn inkTurn;
-void MixStageInk() {
-    constexpr struct { const wchar_t* ink; Color dark, pale; } inks[] = {
+struct StagePaint { const wchar_t* ink; Color dark, pale; };
+constexpr StagePaint StagePaints[] = {
         {StageInk, {255,21,22,23}, {255,242,241,238}}, {StageDust, {255,92,91,89}, {255,189,188,184}},
         {StageTrack, {66,21,22,23}, {84,242,241,238}}, {StageSign, {255,242,241,238}, {255,21,22,23}},
         {StagePanel, {255,247,246,244}, {255,43,43,44}}, {StagePanelEdge, {255,21,22,23}, {255,90,90,92}}};
+// From the inks as they were to those of another room, however far the last turn had come.
+struct InkTurn {
+    Color from[ARRAYSIZE(StagePaints)]{}, to[ARRAYSIZE(StagePaints)]{};
+    double done = 1.;
+    bool known = false, pale = false;
+    unsigned plaster = BrightPlaster;
+    ULONGLONG at = 0;
+    UINT_PTR timer = 0;
+};
+thread_local InkTurn inkTurn;
+Color InkNow(unsigned i) {
     const auto mix = [](unsigned char from, unsigned char to) {
-        return static_cast<unsigned char>(from + (to - from) * inkTurn.pale + .5);
+        return static_cast<unsigned char>(from + (to - from) * inkTurn.done + .5);
     };
-    for (const auto& one : inks) TintShared(one.ink, {mix(one.dark.alpha, one.pale.alpha), mix(one.dark.red, one.pale.red),
-        mix(one.dark.green, one.pale.green), mix(one.dark.blue, one.pale.blue)});
+    const auto &a = inkTurn.from[i], &b = inkTurn.to[i];
+    return {mix(a.alpha, b.alpha), mix(a.red, b.red), mix(a.green, b.green), mix(a.blue, b.blue)};
 }
+void MixStageInk() { for (unsigned i = 0; i < ARRAYSIZE(StagePaints); ++i) TintShared(StagePaints[i].ink, InkNow(i)); }
 void CALLBACK TurnStageInk(HWND, UINT, UINT_PTR id, DWORD) {
     const auto now = GetTickCount64();
     const double step = (now - inkTurn.at) / 260.;
     inkTurn.at = now;
-    inkTurn.pale = inkTurn.wanted ? (std::min)(1., inkTurn.pale + step) : (std::max)(0., inkTurn.pale - step);
+    inkTurn.done = (std::min)(1., inkTurn.done + step);
     MixStageInk();
-    if (inkTurn.pale != (inkTurn.wanted ? 1. : 0.)) return;
+    if (inkTurn.done < 1.) return;
     KillTimer(nullptr, id);
     inkTurn.timer = 0;
 }
-void InkStage(bool pale, bool slowly) {
-    inkTurn.wanted = pale;
+void InkStage(bool pale, unsigned plaster, bool slowly) {
+    if (!inkTurn.known || inkTurn.pale != pale || inkTurn.plaster != plaster) {
+        for (unsigned i = 0; i < ARRAYSIZE(StagePaints); ++i) inkTurn.from[i] = InkNow(i);
+        for (unsigned i = 0; i < ARRAYSIZE(StagePaints); ++i) inkTurn.to[i] = Tinted(plaster, pale ? StagePaints[i].pale : StagePaints[i].dark);
+        inkTurn.done = 0.;
+        inkTurn.known = true;
+        inkTurn.pale = pale;
+        inkTurn.plaster = plaster;
+    }
+    if (slowly && inkTurn.done == 1.) return;
     if (slowly && stage.shown && ThemeMotionEnabled()) {
         inkTurn.at = GetTickCount64();
         if (!inkTurn.timer) inkTurn.timer = SetTimer(nullptr, 0, 10, TurnStageInk);
@@ -87,7 +104,7 @@ void InkStage(bool pale, bool slowly) {
     }
     if (inkTurn.timer) KillTimer(nullptr, inkTurn.timer);
     inkTurn.timer = 0;
-    inkTurn.pale = pale ? 1. : 0.;
+    inkTurn.done = 1.;
     MixStageInk();
 }
 
@@ -145,26 +162,11 @@ void ToggleArtworkBrush(InstanceHandle root, unsigned) {
     if (hud.root == root && !hud.focus) SetFinishMenuOpen(!hud.finishOpen);
 }
 
-void ToggleStageMode(InstanceHandle root, unsigned) {
-    if (hud.root == root) PostToStage(L"stage-mode:other");
+void OpenedPlasters(InstanceHandle root, unsigned) {
+    if (hud.root == root && hud.finishOpen) SetFinishMenuOpen(false);
 }
-
-// The button shows where it leads: a moon in the light room, a sun in the dark one.
-void ShowModeSign() {
-    const Node* button = Find(hud.mode);
-    const bool dark = DarkStage();
-    if (!button || hud.modeShown == static_cast<int>(dark)) return;
-    unsigned found = 0;
-    for (const auto& part : nodes) {
-        if (!part.id || wcsncmp(part.name, L"StudioSign", 10)) continue;
-        const bool sun = !wcscmp(part.name, L"StudioSignSun");
-        if (!sun && wcscmp(part.name, L"StudioSignMoon")) continue;
-        SetOpacityOf(part.id, sun == dark ? 1. : 0.);
-        ++found;
-    }
-    if (found < 2) return;             // its parts have not arrived yet
-    hud.modeShown = dark;
-    Log(L"player-mode-sign", button, SetLiteral(*button, L"AutomationProperties.Name", L"String", dark ? L"Switch to light mode" : L"Switch to dark mode"));
+void PickPlasterInPlayer(InstanceHandle root, unsigned index) {
+    if (hud.root == root) ChoosePlaster(index, true);
 }
 
 void PlaceHudElement(InstanceHandle id, double x, double y, double width, double height) {
@@ -469,6 +471,11 @@ void BuildPlayModes(const Node& root) {
     if (SUCCEEDED(hr)) hr = raw.As(modelId, modes.model);
     Log(L"player-modes", transport, hr);
     if (FAILED(hr)) return;            // without them the row stays as Apple made it
+    // Apple gives this row 160 px in full screen, enough for its own three buttons. With ours it needs 216.
+    for (const Node* node = Find(modes.row); node; node = node->id == transport->id ? nullptr : Find(node->parent)) {
+        const HRESULT wider = SetLiteral(*node, L"MaxWidth", L"Double", L"320");
+        if (node->id == transport->id) Log(L"player-row-wider", node, wider);
+    }
     for (unsigned i = 0; i < 2 && SUCCEEDED(hr); ++i) {
         hr = Load(PlayModeMarkup(i).c_str(), &modes.buttons[i]);
         if (SUCCEEDED(hr)) hr = ConnectStudioClick(modes.buttons[i], PressPlayMode, root.id, i);
@@ -489,19 +496,11 @@ void BuildPlayModes(const Node& root) {
     }
 }
 
-// Moon and sun, drawn in a field of 18. The row of words has them cast in plaster.
-constexpr wchar_t MoonShape[] = L"M 7.5,1.8 A 7.6,7.6 0 1 0 16.12,10.95 A 6.3,6.3 0 0 1 7.5,1.8 Z";
-constexpr wchar_t SunShape[] = L"M 5.3,9 A 3.7,3.7 0 1 1 12.7,9 A 3.7,3.7 0 1 1 5.3,9 Z M 14.9,10 L 17.9,10 L 17.9,8 L 14.9,8 Z M 12.46,13.88 L 14.59,16 L 16,14.59 L 13.88,12.46 Z "
-    L"M 8,14.9 L 8,17.9 L 10,17.9 L 10,14.9 Z M 4.12,12.46 L 2,14.59 L 3.41,16 L 5.54,13.88 Z M 3.1,8 L 0.1,8 L 0.1,10 L 3.1,10 Z M 5.54,4.12 L 3.41,2 L 2,3.41 L 4.12,5.54 Z "
-    L"M 10,3.1 L 10,0.1 L 8,0.1 L 8,3.1 Z M 13.88,5.54 L 16,3.41 L 14.59,2 L 12.46,4.12 Z";
 // Left of the button for the finishes; the rest of its markup is the same for all these buttons.
-std::wstring ModeButtonMarkup() {
+std::wstring ColourButtonMarkup() {
     return LR"(x:Name="StudioMode" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,6,138,0"
-            AutomationProperties.Name="Dark or light mode" ToolTipService.ToolTip="Dark or light mode" ToolTipService.Placement="Left">)" + std::wstring(SlabButtonTemplate) +
-            LR"(<Grid Width="18" Height="18"><Path x:Name="StudioSignMoon" Fill="#FF151617" Opacity="0"
-              Data=")" + MoonShape + LR"("/>
-            <Path x:Name="StudioSignSun" Fill="#FF151617" Opacity="0"
-              Data=")" + SunShape + LR"("/></Grid></Button>)";
+            AutomationProperties.Name="Theme and colour" ToolTipService.ToolTip="Theme and colour" ToolTipService.Placement="Left">)" + std::wstring(SlabButtonTemplate) +
+            PlasterFlyout(L"BottomEdgeAlignedRight") + LR"(<Path x:Name="StudioSignColour" Width="18" Height="18" Fill="#FF151617" Data=")" + ColourShape + LR"("/></Button>)";
 }
 
 void UpdateFullscreenHud(const Node* artwork) {
@@ -541,12 +540,12 @@ void UpdateFullscreenHud(const Node* artwork) {
         if (SUCCEEDED(hr)) hr = ConnectStudioClick(hud.brush, ToggleArtworkBrush, root->id, 0);
         if (SUCCEEDED(hr)) hr = AppendToPanel(root->id, hud.brush);
         Log(L"player-customize-button", root, hr);
-        hr = Load((square + ModeButtonMarkup()).c_str(), &hud.mode);
-        if (SUCCEEDED(hr)) hr = ConnectStudioClick(hud.mode, ToggleStageMode, root->id, 0);
+        hr = Load((square + ColourButtonMarkup()).c_str(), &hud.mode);
+        if (SUCCEEDED(hr)) hr = ConnectStudioClick(hud.mode, OpenedPlasters, root->id, 0);
+        if (SUCCEEDED(hr)) hr = FillPlasterMenu(true, hud.mode, {StagePanel, StagePanelEdge, StageInk, StageDust, StageSign}, PickPlasterInPlayer, root->id);
         if (SUCCEEDED(hr)) hr = AppendToPanel(root->id, hud.mode);
         Log(L"player-mode-button", root, hr);
     }
-    ShowModeSign();
     BuildPlayModes(*root);
     const bool resized = hud.placedWidth != hud.width || hud.placedHeight != hud.height;
     const auto now = GetTickCount64();

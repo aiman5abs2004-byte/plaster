@@ -8,9 +8,9 @@
 //
 // On top of that lies the edit: hard cuts at 24 pictures a second between the lit room
 // and black, where only the words are left, drawn by hand and in new paint every time.
-// In light mode the drawings are ink on white paper instead of chalk on black. Everything
+// In light plaster the drawings are ink on paper instead of chalk on black. Everything
 // below that says black then means the paper; the rhythm and the limits are the same.
-window.createGalleryLyrics = (gl, { program, LENS, HORIZON, EYE, PAPER, stage, reducedMotion }) => {
+window.createGalleryLyrics = (gl, { program, LENS, HORIZON, EYE, stage, reducedMotion }) => {
 const REST = ['Latin', 'Japanese', 'Korean', 'Chinese', 'Indic', 'Thai'].map(name => `"Rest ${name}"`);   // gallery.css
 // Typefaces for the words, numbered like the sheet of samples; FIRST is the one in use. Each:
 // family, how heavy, the room between words and between letters (in capital heights).
@@ -30,6 +30,7 @@ const CAP = 256;                  // height of a capital in the tracing canvas
 const BEVEL = .017;               // in capital heights, like every length of a letter
 const OUTER = 10.4, RATIO = .76;  // distance of the walls' outer edge, and inner/outer scale
 const ROW_GAP = .17, TALLEST = 2.05, SMALLEST = .5; // metres
+const gapOf = wall => wall.gap || ROW_GAP;
 const LEAD = 70, LEAVE = 210;     // milliseconds
 const complex = /[\u0590-\u08ff\u0900-\u0dff\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\ufb1d-\ufdff\ufe70-\ufefc]/;
 const rightToLeft = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
@@ -323,9 +324,11 @@ const shapes = new Map();
 function shape(text) {
   let found = shapes.get(text);
   if (!found) {
-    const { loops, advance } = outlineOf(text);
-    shapes.set(text, found = { ...solid(loops), advance, text });
+    const { loops, advance } = outlineOf(text), points = loops.flat(), xs = points.map(p => p[0]), ys = points.map(p => p[1]);
+    shapes.set(text, found = { loops, advance, text, count:points.length, box:points.length ? [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)] : [0, 0, 0, 0] });
   }
+  // Only the room with the shards casts them in plaster.
+  if (!found.array && !stage.ground) Object.assign(found, solid(found.loops));
   return found;
 }
 const plain = new Map();
@@ -365,6 +368,8 @@ let walls = null;
 function buildWalls() {
   const { width:w, height:h } = stage;
   if (!w || !h) return null;
+  // On the main stage they run through the crowd (mainstage.js).
+  if (stage.ground) return stage.ground.walls.length ? stage.ground.walls : null;
   const u = h/1080, artWidth = stage.art ? stage.art.width : Math.min(800*u, w*.62);
   const outer = 54*u-w/2, inner = -artWidth/2-20*u, focal = LENS*h;
   if (inner-outer < 150*u) return null;
@@ -384,9 +389,22 @@ function rowsFor(words, wall) {
   if (!n) return { rows:[], score:9, sizes:[] };
   const upTo = [0], gap = [0];
   words.forEach((word, i) => { gap.push(word.space ? SPACE : .04); upTo.push(upTo[i]+word.width+(i ? gap[i+1] : 0)); });
-  const sizeOf = (from, to) => Math.min(TALLEST, wall.width/(upTo[to]-upTo[from]-(from ? gap[from+1] : 0)));
+  const wide = (from, to) => upTo[to]-upTo[from]-(from ? gap[from+1] : 0), sizeOf = (from, to) => Math.min(TALLEST, wall.width/wide(from, to));
   const cuts = [];
   let score = -Infinity, best = null;
+  if (wall.alike) {
+    // The walls of the main stage are low and long. Their rows are nearly the same height, few, and fill the whole length.
+    const judge = () => {
+      const edges = [0, ...cuts, n], count = edges.length-1, most = Math.min(...edges.slice(1).map((to, i) => sizeOf(edges[i], to)))*wall.alike;
+      const tall = edges.slice(1).map((to, i) => Math.min(most, sizeOf(edges[i], to))), total = tall.reduce((sum, size) => sum+size, 0), scale = Math.min(1, (wall.height-gapOf(wall)*(count-1))/total);
+      const least = Math.min(...tall)*scale, mean = total*scale/count, full = tall.reduce((sum, size, i) => sum+size*wide(edges[i], edges[i+1]), 0)*scale/count/wall.width;
+      const value = least*1.9+mean*.4+full*.6-.13*(count-1);
+      if (value > score) { score = value; best = { edges, sizes:tall.map(size => size*scale), least }; }
+    };
+    const cutUp = from => { judge(); if (cuts.length < 3) for (let to = from+1; to < n; to++) { cuts.push(to); cutUp(to); cuts.pop(); } };
+    cutUp(0);
+    return { rows:best.sizes.map((_, i) => words.slice(best.edges[i], best.edges[i+1])), score, sizes:best.sizes, least:best.least };
+  }
   const attempt = (from, small, large, sum) => {
     // The rest of the words as one last row.
     const size = sizeOf(from, n), rows = cuts.length+1, least = Math.min(small, size), most = Math.max(large, size);
@@ -412,7 +430,8 @@ function divide(card, budget) {
   if (!card.search || card.search.walls !== walls) {
     for (const word of words) Object.assign(word, unitsOf(word.text));
     card.search = { walls, k:1, sum:0, best:null, total:words.reduce((sum, word) => sum+word.width+SPACE, 0) };
-    if (words.length === 1) card.search.best = { left:card.index%2 ? [] : words, right:card.index%2 ? words : [] };
+    if (walls.length === 1) Object.assign(card.search, { k:words.length, best:{ left:words, right:[] } });
+    else if (words.length === 1) card.search.best = { left:card.index%2 ? [] : words, right:card.index%2 ? words : [] };
   }
   const { search } = card;
   for (; search.k < words.length; search.k++) {
@@ -422,7 +441,7 @@ function divide(card, budget) {
     if (search.best && Math.abs(share-.5) > (words.length > 6 ? .17 : 9)) continue;
     const left = words.slice(0, k), right = words.slice(k);
     const a = rowsFor(left, walls[0]), b = rowsFor(right, walls[1]);
-    const score = Math.min(a.score, b.score)*1.4+(a.score+b.score)/2-1.1*Math.abs(share-.5)+(words[k-1].pause ? .22 : 0);
+    const score = Math.min(a.score, b.score)*1.4+(a.score+b.score)/2-1.1*Math.abs(share-.5)+(words[k-1].pause ? .22 : 0)-(a.least ? 1.5*Math.abs(Math.log2(a.least/b.least)) : 0);
     if (!search.best || score > search.best.score) search.best = { left, right, score };
     if (performance.now()-began > budget) { search.k++; return search.k >= words.length; }
   }
@@ -436,8 +455,9 @@ function arrange(card) {
   divide(card, Infinity);
   const words = card.words, { best } = card.search;
   const mirrored = words.some(word => rightToLeft.test(word.text));
-  const sides = mirrored ? [best.right, best.left] : [best.left, best.right];
+  const sides = mirrored && walls.length > 1 ? [best.right, best.left] : [best.left, best.right];
   sides.forEach((group, s) => {
+    if (!walls[s] || !group.length) return;
     const wall = walls[s], { rows, sizes } = rowsFor(group, wall);
     let placed = [], fit = 1;
     for (let round = 0; round < 3; round++) {
@@ -449,10 +469,10 @@ function arrange(card) {
           low = Math.min(low, box[2]); high = Math.max(high, box[3]);
         }
         const base = y-Math.min(0, low+.02)*size;
-        y = base+high*size+ROW_GAP;
+        y = base+high*size+gapOf(wall);
         return { row, size, base };
       });
-      const over = (y-ROW_GAP)/(wall.height*.90);
+      const over = (y-gapOf(wall))/(wall.height*(wall.alike ? 1 : .90));
       if (over <= 1.002) break;
       fit /= over*1.004;
     }
@@ -462,12 +482,12 @@ function arrange(card) {
       const width = ordered.reduce((sum, word, i) => sum+word.width+(i ? (ordered[mirrored ? i-1 : i].space ? SPACE : .04) : 0), 0);
       const trimmed = width-first-(last.width-end.x-boxOf(end.text)[1]);
       // Rows lean on the edge next to the record.
-      let x = (s ? 0 : wall.width-trimmed*size)-first*size;
+      let x = (s ? 0 : (wall.width-trimmed*size)*(wall.side ? 1 : .5))-first*size;
       ordered.forEach((word, i) => {
         if (i) x += (ordered[mirrored ? i-1 : i].space ? SPACE : .04)*size;
         const letters = word.units.map((unit, k) => ({ ...unit, shape:shape(unit.text) }));
         const box = [letters[0].x+letters[0].shape.box[0], letters.at(-1).x+letters.at(-1).shape.box[1]];
-        card.items.push({ word, wall, row:r, rows:placed.length, x, y:base, size, letters, box, high:Math.max(1, ...letters.map(letter => letter.shape.box[3])), low:Math.min(0, ...letters.map(letter => letter.shape.box[2])), depth:Math.min(.34, .17+.075*size)/size });
+        card.items.push({ word, wall, row:r, rows:placed.length, x, y:base+(wall.base || 0), up:base, size, letters, box, high:Math.max(1, ...letters.map(letter => letter.shape.box[3])), low:Math.min(0, ...letters.map(letter => letter.shape.box[2])), depth:Math.min(.34, .17+.075*size)*(wall.deep || 1)/size });
         x += word.width*size;
       });
     });
@@ -545,7 +565,7 @@ const meanings = [
   [/^(heavy|weight|big|love|heart|berat|besar|cinta|hati)$/i, ['swell', 'gate']],
 ];
 // Near the floor nothing flies in, and a very long word would swing out of its place.
-const allowed = (name, item) => (!motions[name].high || item.y >= 1.5) && (!motions[name].ground || item.y < .25) &&
+const allowed = (name, item) => (!motions[name].high || item.y >= 1.5) && (!motions[name].ground || item.up < .25) &&
   (!motions[name].whole || item.box[1]-item.box[0] < 9);
 let deck = [], recent = [], reelAt = 0;
 function random(seed) { let s = Math.floor(seed)%2147483647; if (s <= 0) s += 2147483646; return () => (s = s*16807%2147483647)/2147483647; }
@@ -576,7 +596,7 @@ function chooseMotions(card) {
     item.order = reelAt;
     item.one = card.rapid ? SUNG[reelAt%SUNG.length] : null;
     item.reel = REELS[reelAt++%REELS.length].map(([name, hold]) => [item.one || name, hold]);
-    if (name === 'swell') for (const letter of item.letters) letter.shape.slim();
+    if (name === 'swell') for (const letter of item.letters) letter.shape.slim?.();
   }
   recent = recent.slice(-12);
 }
@@ -584,13 +604,15 @@ function chooseMotions(card) {
 // ---- Timing -------------------------------------------------------------------
 // Apple's sheet gives a start and end for every line, and for many songs for every
 // word. Where words are missing, they are spread over the line by their length.
-let cards = [], sheetKey = '', visible = true, ghosts = [];
+let cards = [], sheetKey = '', visible = true, ghosts = [], onsets = [];      // onsets: when each word begins, for songs that tell
 const syllables = text => Math.max(1, (text.match(/[aeiouy\u00c0-\u024f]+/gi) || []).length || Math.ceil(text.length/2));
+const SHORTEST = 400;                          // milliseconds from one page to the next
 function setSheet(sheet, key='') {
   if (key && key === sheetKey) return;
   sheetKey = key;
   leaveNow();
   cards = [];
+  onsets = (sheet || []).flatMap(line => !line.instrumental && line.words?.length > 1 ? line.words.map(word => word.begin) : []).sort((a, b) => a-b);
   for (const line of sheet || []) {
     if (line.instrumental) continue;
     let words = [];
@@ -617,6 +639,14 @@ function setSheet(sheet, key='') {
     cards.at(-1).end = Math.max(cards.at(-1).end, Math.min(line.end || 0, cards.at(-1).end+900));
   }
   cards.sort((a, b) => a.begin-b.begin);
+  // Lines that chase each other share a page, and what no longer fits on it is left out: nobody could read it, and pages
+  // that come and go that fast would flicker.
+  cards = cards.reduce((pages, card) => {
+    const page = pages.at(-1), size = card => card.words.reduce((sum, word) => sum+word.text.length+1, 0);
+    if (!page || card.begin-page.begin >= SHORTEST || card.begin < page.words.at(-1).begin) return [...pages, card];
+    if (size(page)+size(card) <= 64) { page.words.push(...card.words); page.end = Math.max(page.end, card.end); }
+    return pages;
+  }, []);
   cards.forEach((card, i) => {
     card.index = i;
     const following = cards[i+1];
@@ -734,7 +764,7 @@ function keepLimit(moment, now) {
   const gap = guard.at ? now-guard.at : 0, late = gap-2*guard.pace;
   if (late > 15) guard.turns = guard.turns.map(turn => Math.min(Math.max(turn, now), turn+late+guard.pace));
   if (gap > 0) guard.pace += (Math.min(gap, 120)-guard.pace)*.08;
-  let next = cutAt(moment);
+  let next = stage.ground ? ROOM : cutAt(moment);
   for (let tries = 0; tries < 6 && next !== ROOM; tries++) {
     const level = levelOf(next), wait = level === guard.level ? 0 : waitFor(level, now), run = edit[next.index];
     // The hard look comes out of the black only, never out of the quiet room.
@@ -835,8 +865,8 @@ function contain(p, depth, pivotZ, [x0, x1, y0, y1], size) {
 // capital heights from the word's origin; depth leans along the line of sight through it.
 // `cell` is the room it has around its pivot.
 function setMatrices(item, p, letterX, pivotX, pivotY, pivotZ, cx, cy, eye, cell) {
-  const { wall, size } = item, [ux, , uz] = wall.along, [nx, , nz] = wall.normal, o = wall.origin;
-  const at = (x, y) => [o[0]+ux*(item.x+x*size), item.y+y*size, o[2]+uz*(item.x+x*size)];
+  const { wall, size } = item, [ux, uy, uz] = wall.along, [nx, , nz] = wall.normal, o = wall.origin;
+  const at = (x, y) => [o[0]+ux*(item.x+x*size), item.y+y*size+uy*(item.x+x*size), o[2]+uz*(item.x+x*size)];
   const centre = at(cx, cy), rx = eye[0]-centre[0], ry = eye[1]-centre[1], rz = eye[2]-centre[2], far = Math.hypot(rx, ry, rz);
   const r = [rx/far, ry/far, rz/far], pivot = at(pivotX, pivotY);
   const reach = cell && (p.turn || p.tip) ? contain(p, item.depth, pivotZ, cell, size) : p.away;
@@ -855,7 +885,7 @@ function setMatrices(item, p, letterX, pivotX, pivotY, pivotZ, cx, cy, eye, cell
   const ct = Math.cos(p.turn), st = Math.sin(p.turn), cp = Math.cos(p.tip), sp = Math.sin(p.tip);
   // Turn about the upright axis, then tip about the level one. Depth made by the
   // movement runs along r; the letter's own thickness keeps the wall's direction.
-  const X = [ux*ct-r[0]*st, -r[1]*st, uz*ct-r[2]*st];
+  const X = [ux*ct-r[0]*st, uy*ct-r[1]*st, uz*ct-r[2]*st];
   const Y = [r[0]*sp, cp+r[1]*sp, r[2]*sp];
   const Z = [nx*ct*cp+ux*st, -sp, nz*ct*cp+uz*st];
   const sx = p.sx*size, sy = p.sy*size, sz = p.sz*size, dx = letterX-pivotX, dy = -pivotY, dz = -pivotZ;
@@ -1027,10 +1057,9 @@ const brush = program(`
 uniform mat4 uView, uPlace; uniform vec4 uQuad; out vec2 vP;
 void main() { vP=uQuad.xy+vec2(gl_VertexID&1,gl_VertexID>>1)*uQuad.zw; gl_Position=uView*uPlace*vec4(vP,.03,1.); }`, NOISE+`
 in vec2 vP; uniform sampler2D uField; uniform vec4 uQuad, uPaint, uMore; uniform vec2 uRest; uniform vec3 uInk, uLine;
-uniform float uSeed, uItem, uWipe, uStrength, uShift, uClear, uPaper; out vec4 color;
-const vec3 PAPER=vec3(${PAPER.map(c => c.toFixed(3))});
+uniform float uSeed, uItem, uWipe, uStrength, uShift, uClear, uPaper; uniform vec3 uSheet; out vec4 color;
 // Ink takes from the paper what chalk of the same strength adds to the black, as the eye sees it.
-vec4 onPaper(vec3 ink, float a) { return vec4(pow(mix(pow(PAPER,vec3(.4545)),pow(ink,vec3(.4545)),clamp(a,0.,1.)),vec3(2.2)),1.); }
+vec4 onPaper(vec3 ink, float a) { return vec4(pow(mix(pow(uSheet,vec3(.4545)),pow(ink,vec3(.4545)),clamp(a,0.,1.)),vec3(2.2)),1.); }
 float field(vec2 p) { return texture(uField,vec2((p.x-uQuad.x)/uQuad.z,1.-(p.y-uQuad.y)/uQuad.w)).r; }
 vec2 shake(vec2 p, float seed, float size) { return ((pair(p*5.+seed)-.5)+(pair(p*16.+seed)-.5)*.34)*size; }
 void main() {
@@ -1039,7 +1068,7 @@ void main() {
   // Wiped away from the top, limb by limb.
   float keep=uWipe<=0.?1.:step(uWipe,1.12-vP.y*.86+(soft(vec2(q.x*2.1,q.y*4.)+uItem)-.5)*.62-hash(vec2(floor(q.x*1.4),5.))*.18);
   // The drawing of the room leaves this space for the letter.
-  if (uClear>0.) { float a=(1.-smoothstep(.03,.19,field(vP)+(soft(q*5.+uItem)-.5)*.07))*keep*uClear; color=vec4(PAPER*uPaper*a,a); return; }
+  if (uClear>0.) { float a=(1.-smoothstep(.03,.19,field(vP)+(soft(q*5.+uItem)-.5)*.07))*keep*uClear; color=vec4(uSheet*uPaper*a,a); return; }
   // Most of the paper around a letter carries nothing but its glow.
   float around=field(vP);
   if (around>.14 && uMore.y<=0. && (uRest.x<=0.||around>.28)) {
@@ -1189,12 +1218,12 @@ function leaveNow(now=performance.now()) {
 let shown = [], lastMoment = 0;
 // How far the room is dark, whether the drawings are on paper, and what that does to white plaster:
 // in the dark room the words are cast in its own plaster, only a little paler, so that they can be read.
-let night = 0, paper = false, cast = [1, 1, 1];
-const PALE = [.367, .360, .348];
-function setMode(dark, white) {
-  if (dark !== night) cast = PALE.map(c => 1+(c-1)*dark);
+let night = 0, paper = false, cast = [1, 1, 1], sheetColour = cast;
+function setMode(dark, drawnOnPaper, words, sheet) {
   night = dark;
-  paper = white;
+  paper = drawnOnPaper;
+  cast = words;
+  sheetColour = sheet;
 }
 function update(now) {
   const moment = songTime(now);
@@ -1286,6 +1315,66 @@ function draw(view, camera, mode=0) {
 }
 // The drawings: alone on black or paper, or over the plaster while a word arrives.
 const noArray = gl.createVertexArray();
+// Before a stage nothing is cast: there the words are only drawn, with chalks in the colours of the cover (chalk.js). The
+// ways of drawing and their order are those from above, but every one is made of lines alone. Those a word is sung in are
+// equally bright, within a tenth: the strokes jump from picture to picture, the light does not.
+const chalk = window.createChalk?.(gl, { program, NOISE });
+const LINES = {
+  edge:   [[0, 0, 0, .95], [0, 0, 0, 0], [0, .60], 1],
+  line:   [[0, 0, 0, 1], [0, 0, 0, 0], [0, .12], 1],
+  dash:   [[0, 0, 0, .9], [0, 1, 0, 0], [1, .50], 1],
+  lit:    [[.8, .16, 0, .5], [1, 0, 0, 0], [0, .36], 1],
+  sketch: [[.16, 0, .90, 1], [0, 0, 0, 0], [0, .20], .93],
+  paint:  [[.80, 0, 0, .9], [0, 0, 0, 0], [0, .24], 1],
+  glow:   [[.46, .85, 0, 1], [0, 0, 0, 0], [0, .20], 1],
+  bones:  [[0, .30, 1, 1], [0, 0, 0, 0], [0, .16], .96],
+  echo:   [[0, 0, .7, 1], [0, 0, 0, 1], [0, .20], .92],
+  neon:   [[.24, .85, 0, 1], [0, 0, 0, .5], [0, 0], 1],
+  run:    [[.45, 0, .40, 1], [0, 1, 0, 0], [.4, .26], .98],
+  cloth:  [[0, 0, 0, 1], [0, 0, 1, 0], [.8, .12], 1],
+};
+const STICKS = { dark:{ pure:.50, least:.56, most:.72, top:.90 }, light:{ pure:.66, least:.24, most:.40, top:.66 } };
+// While a word is sung it is drawn as it always was. Then line after line goes until only the outline is left, which
+// trembles a little, because it is drawn again six times a second.
+function chalkOf(item, picture, until) {
+  if (picture < until) return { ...drawingOf(item, picture, true, true, false), lively:1 };
+  const since = picture-until, k = since >> 1;
+  if (since < 4) return { name:k ? 'line' : 'sketch', step:90+k, from:until+k*2, lively:k ? .4 : .8 };
+  const again = Math.floor((since-4)/4);
+  return { name:'line', step:92+again, from:until+4+again*4, lively:0 };
+}
+function chalked(view, camera, { colours, rim, jerk=0 }) {
+  if (!shown.length || !chalk) return;
+  const eye = [camera.x, EYE+camera.y, 0], still = reducedMotion.matches, dark = night > 0 ? chalk.sticks(colours, STICKS.dark) : null, bright = night < 1 ? chalk.sticks(colours, STICKS.light) : null;
+  const sets = dark && bright ? dark.map((set, i) => set.map((stick, k) => stick.map((c, v) => bright[i][k][v]+(c-bright[i][k][v])*night))) : dark || bright;
+  chalk.begin(view, rim);
+  for (const { card, moment, leaving } of shown) {
+    const pictures = Math.max(2, Math.floor(card.leave/PICTURE)), going = leaving === null ? -1 : Math.floor(leaving*pictures);
+    if (going >= pictures-1) continue;
+    for (const [order, item] of (card.items || []).entries()) {
+      const { word, wall, size } = item, begin = Math.max(word.begin-LEAD, card.inAt);
+      // While a word is wiped away its drawing stays the one it had.
+      const picture = pictureOf(item, card, going < 0 ? moment : Math.min(moment, card.outAt));
+      if (picture < 0) continue;
+      const until = Math.ceil((Math.max(Math.max(word.end, word.begin+300)+60, begin+item.reel.reduce((sum, [, hold]) => sum+hold, 0)*PICTURE)-begin)/PICTURE);
+      const drawing = still ? { name:picture < until ? 'sketch' : 'line', step:0, from:0, lively:picture < until ? 1 : 0 } : chalkOf(item, picture, until), own = (card.index*31+order*17)%97;
+      chalk.word({ sticks:sets[(card.index+order)%4], looks:LINES[drawing.name], seed:(own+drawing.step*7+(going+1)*5)%97, item:own, wiped:going < 0 ? 0 : (going+1)/pictures*1.15, lively:drawing.lively });
+      // Only the feet of the lowest row drip.
+      item.runs ??= item.letters.map((letter, i, all) => item.row === item.rows-1 ? chalk.runs(letter.shape, random(card.index*733+order*97+i*13+11)) : []);
+      // The back of the letters, seen from the eye through the plane of their faces.
+      const [ux, uy, uz] = wall.along, [nx, , nz] = wall.normal, middle = item.x+(item.box[0]+item.box[1])/2*size, to = [eye[0]-wall.origin[0]-ux*middle, eye[1]-item.y-.5*size-uy*middle, eye[2]-wall.origin[2]-uz*middle];
+      const pixels = size*LENS*stage.height/(wall.origin[2]+uz*middle), high = nx*to[0]+nz*to[2], thick = item.depth*size, part = thick/(high+thick), aside = (ux*to[0]+uz*to[2])*part, there = still ? 1 : clamp01((drawing.from+1)*PICTURE/word.length);
+      const back = [aside/size*there, (to[1]*part-aside*uy)/size*there];
+      // A drawing shows the word where it was when the drawing was made. What runs is drawn anew in every picture.
+      forItem(item, card, begin+(Math.max(drawing.from, 0)+1.2)*PICTURE, null, eye, solid => {
+        if (solid.letter < 0) return;
+        const { texture, quad } = fieldOf(solid.shape.text);
+        chalk.letter({ texture, quad, place:placeMatrix, shift:solid.offset, back, list:item.runs[solid.letter], age:picture*PICTURE, jerk, still, pixels });
+      }, true, still);
+    }
+  }
+  chalk.end();
+}
 function paint(view, camera, clear=false) {
   if (!shown.length || reducedMotion.matches || !clock.playing || ghosts.length) return;
   const eye = [camera.x, EYE+camera.y, 0];
@@ -1306,6 +1395,7 @@ function paint(view, camera, clear=false) {
   if (inked && !sheet) gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE);
   gl.uniform1f(brush.at('uClear'), clear ? .96 : 0);
   gl.uniform1f(brush.at('uPaper'), sheet ? 1 : 0);
+  gl.uniform3fv(brush.at('uSheet'), sheetColour);
   gl.bindVertexArray(noArray);
   gl.activeTexture(gl.TEXTURE0);
   for (const { card, moment, leaving } of shown) {
@@ -1366,9 +1456,10 @@ setFace();
 const ready = Promise.allSettled([document.fonts.load(fontOf(100), 'PLASTER'), ...REST.map(name => document.fonts.load('100px '+name, 'A')),
   ...['"Studio Slab"', '"Studio Block"'].map(name => document.fonts.load('100px '+name, 'A'))]).then(() => setFace(face.name || undefined));
 return {
-  update, draw, paint, setMode, holdCuts, turnRoom, setFace, faces:FACES, setSheet, setClock, ready, motions:motionNames, PICTURE,
+  update, draw, paint, chalked, setMode, holdCuts, turnRoom, setFace, faces:FACES, setSheet, setClock, ready, motions:motionNames, PICTURE,
   cut:() => cut,
   songTime:(now=performance.now()) => songTime(now),
+  onsets:() => onsets,
   setPlaying(playing, now=performance.now()) { if (clock.offset !== null && playing !== clock.playing) setPlaying(playing, now); },
   resize() { walls = null; },
   setFlash(on) { flashes = on; },

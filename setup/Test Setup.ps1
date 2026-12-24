@@ -15,7 +15,7 @@ if (!$Part) {
 }
 if (Test-Path -LiteralPath $Folder) { throw "$Folder is not empty" }
 New-Item -ItemType Directory $Folder, "$Folder\Temp" | Out-Null; $usual = $env:TEMP
-$env:PLASTER_TEST = $Folder; $env:APPLE_MUSIC_STUDIO_PORT = "$Port"; $env:STUDIO_APPS = 'none'; $env:PLASTER_APPS = 'music=1.1795.14597.0;spotify=1.2.3'; $env:TEMP = $env:TMP = "$Folder\Temp"
+$env:PLASTER_TEST = $Folder; $env:APPLE_MUSIC_STUDIO_PORT = "$Port"; $env:STUDIO_APPS = 'none'; $env:PLASTER_APPS = 'music=1.1795.15105.0;spotify=1.2.3'; $env:TEMP = $env:TMP = "$Folder\Temp"
 $root = Join-Path $Folder 'Local\Programs\Plaster'; $menu = Join-Path $Folder 'Menu\Plaster'; $panel = Join-Path $root 'Plaster.exe'; $key = "HKCU:\Software\Plaster Test.$Port\Uninstall\Plaster"
 $version = (Get-Item -LiteralPath $Setup).VersionInfo.FileVersion -replace '\.0$'
 function Check([string]$what, $ok) { if ($ok) { "ok    $what" } else { $script:bad++; "BAD   $what"; if ($said) { "      $($said.Trim())" } } }
@@ -83,6 +83,8 @@ if ($Part -eq 'install') {
     Check 'nothing half written' (@($there -match '\.new$').Count -eq 0)
     Check 'both switched on' (!(Test-Path "$root\native\off") -and !(Test-Path "$root\spotify\off"))
     Check 'helper answers' (Answers)
+    $page = "http://127.0.0.1:$Port/"; $parts = @([regex]::Matches((Invoke-WebRequest "${page}gallery.html" -UseBasicParsing).Content, '(?:src|href)="([\w./-]+\.(?:js|css))"') | ForEach-Object { $_.Groups[1].Value })
+    Check "all $($parts.Count) parts of the player's page are handed out" ($parts.Count -gt 5 -and !($parts | Where-Object { try { (Invoke-WebRequest "$page$_" -UseBasicParsing).StatusCode -ne 200 } catch { $true } }))
     Check 'shortcuts' ((Link 'Apple Music with Plaster') -eq "$root\Studio Helper.exe|--music" -and (Link 'Spotify with Plaster') -eq "$root\Studio Helper.exe|--spotify" -and (Link 'Plaster') -eq "$panel|")
     Check 'starts with Windows' (Test-Path "$Folder\Startup\Plaster theme.lnk")
     $entry = Get-ItemProperty $key

@@ -15,12 +15,24 @@ Run these in this folder. `out` can be any empty folder. Keep a copy of `../plas
 | `break-*.bin`, `breaks.json` (broken corners of the records) | `node make.mjs records out` | copy them |
 | `page-break.png` (top of every page) | `node make.mjs title out` | `python rgba.py 238,237,234 out/header-1800x300.rgba`, then `python crumbs.py out/header.png 9000`, and copy `header.png` |
 | `shelf-break.png` (Library shelf) | `node make.mjs shelf out` | the same with `library-1800x1640.rgba` and `14000` |
-| `word-*.png`, `shelf-*.png` (cast words, and the moon that switches to the dark mode) | `node make.mjs words out` | `python rgba.py 238,237,234 out/word-*.rgba out/shelf-*.rgba`, and copy the files without `-on` and `-part`, except `word-sun.png` and `word-ash-sun.png` |
+| `word-*.png`, `shelf-*.png` (cast words, and the sign that opens the menu with the colours) | `node make.mjs words out` | `python rgba.py 238,237,234 out/word-*.rgba out/shelf-*.rgba`, and copy the files without `-on` and `-part` |
 | `bar.png` (concrete of the player bar) | `node make.mjs bar out` | `python rgba.py 238,237,234 out/slab-*.rgba`, then `python bar.py out/slab-on.png ../plaster/bar.png` |
 | `cover.png` (empty cover of the mini player) | `node make.mjs cover out` | `python rgba.py 238,237,234 out/cover-700x700.rgba`, and copy `cover.png` |
-| `dark/*.png` (breaks, words and cover for the dark mode) | `title`, `shelf`, `cover` and `words` as above, all in the same `out`, with `rgba.py` also for the `-part` files | `python dark.py out ../plaster` |
+| `dark/*.png` (breaks, words and cover in dark plaster) | `title`, `shelf`, `cover` and `words` as above, all in the same `out`, with `rgba.py` also for the `-part` files | `python dark.py out ../plaster` |
 
 `238,237,234` is the colour of the wall. The `-on` files show a piece on that wall, just for a look. The `-part` files say what every point is made of: letter or crystal in red, broken plaster in green.
+
+## The stages and the crowd
+
+They have a path tracer of their own in `stage`, in C++, because each is made of almost five million triangles. It needs the Visual Studio 2022 Build Tools (`build.sh` says where it looks for them) and runs on the processor. One stage takes a few minutes. Run these in `stage`, after `mkdir out`:
+
+| Pieces in `../plaster` | First | Then |
+| --- | --- | --- |
+| `dj-2026-*.jpg` | `bash build.sh stage`, then `FRAME="-73.48148 146.96296 51.696" ./stage.exe 3072 1505 144 out/2026.raw` | `python pack.py out/2026.raw ../../plaster dj-2026 86` |
+| `dj-2018-*.jpg` | `bash build.sh stage18`, then `FRAME="-61.235 122.47 41.83" ./stage18.exe 3072 1505 144 out/2018.raw` | `python pack.py out/2018.raw ../../plaster dj-2018 86 122.47 6.25` |
+| `dj-crowd*.jpg` (40 people, each lit from the front, from both sides and by day) | `bash build.sh crowd`, then `./crowd.exe 512 64` | `python crowd.py ../../plaster dj-crowd 90` |
+
+The pictures hold only grey light, one layer for each group of lamps. The player gives every layer its colour, so one set of pictures serves all plasters and all covers.
 
 ## Where to change what
 
@@ -32,4 +44,9 @@ Run these in this folder. `out` can be any empty folder. Keep a copy of `../plas
 - **The room as a chalk drawing (black pictures of the player):** `lines.py` finds the lines in the finished pictures. How they are drawn is set in `sketchShader` and `ROOM_LOOKS` in `../gallery.js`.
 - **Light and material:** `bake.js`.
 - **Cast words and the concrete of the bar:** `decals.js`.
-- **Colours of the dark mode:** the first lines of `dark.py`. The pages around the pieces have theirs in `../spotify/theme.css` and `../native/Browsing.h`.
+- **The dark plaster:** the first lines of `dark.py`. The pages around the pieces have theirs in `../spotify/theme.css` and `../native/Browsing.h`.
+- **The stages:** `s_*.h` (2026) and `p_*.h` (2018) build them, `stage.cpp` and `stage18.cpp` hang the lamps. Where the screens are and where the moving lamps hang stands in `PLANS` in `../mainstage.js`; the render writes the lamps' places to `out/beams.txt`. After a change, `FLOATS=.12 ./stage.exe 64 32 1 x` names every piece that is not joined with the ground, and `LAMPS=1 ./stage.exe 64 32 1 x` every lamp that shines straight into a stone.
+- **The crowd:** poses and clothes in `crowd.cpp`, how many there are and how they jump in `../mainstage.js`.
+- **The lights of the stages:** `../helper/Sound.cs` says how loud 24 parts of the sound are, `../beat.js` finds the beat, the quiet parts and the drops in that, and `../lights.js` runs the show: `LOOKS` are the moves of the lamps, `SCENES` says which of them belong to which part of a song, and `COLOURS` how the colours of the cover are dealt out.
+- **The words before a stage:** `../chalk.js` draws them and what drips from them. Which lines belong to which way of drawing stands in `LINES` in `../gallery-lyrics.js`, how calm and how bright the chalks are in `STICKS` there.
+- **Every other colour:** `../colours.js`, and the same line in `../native/Colours.h`. One line is a whole plaster: its `tones` say which colour each grey of the white or the dark one becomes. The helper makes the pictures from that (`../helper/Colours.cs`), so nothing has to be rendered again.

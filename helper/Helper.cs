@@ -2,6 +2,7 @@
 //  - gives the player's pages to Apple Music and tells them what is playing (Server.cs, Media.cs)
 //  - puts the theme on Apple Music whenever it starts (AppleMusic.cs)
 //  - puts the same look on Spotify (Spotify.cs)
+//  - tells the stage how loud the music is, so that its lights follow it (Sound.cs)
 //  - keeps itself up to date (Update.cs)
 // "Build Helper.ps1" makes it with the compiler every Windows brings along, so it is plain C# 5.
 using System;
@@ -148,6 +149,15 @@ static class Helper
             if (call == 1) AppleMusic.WantNow = true;
             if (call == 2) Spotify.WantNow = true;
         }
+    }
+    // The numbers of all programs that run now.
+    public static int[] All()
+    {
+        int used;
+        var ids = new int[1024];
+        while (EnumProcesses(ids, ids.Length*4, out used) && used == ids.Length*4) ids = new int[ids.Length*2];
+        Array.Resize(ref ids, used/4);
+        return ids;
     }
     public static bool Alive(int[] ids, int count, int id) { return id != 0 && Array.BinarySearch(ids, 0, count, id) >= 0; }
     static DateTime since = DateTime.MaxValue;

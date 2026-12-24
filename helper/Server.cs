@@ -14,26 +14,28 @@ static class Server
     public static readonly int Port = int.Parse(Environment.GetEnvironmentVariable("APPLE_MUSIC_STUDIO_PORT") ?? "4189");
     public static readonly string Copy = Port == 4189 ? "" : "."+Port;
     static readonly string Host = "127.0.0.1:"+Port;
-    const string Plain = "application/json; charset=utf-8";
+    const string Plain = "application/json; charset=utf-8", SpotifyPage = "https://xpui.app.spotify.com";
     static readonly Dictionary<string, string> Types = new Dictionary<string, string> {
         { ".html", "text/html; charset=utf-8" }, { ".css", "text/css; charset=utf-8" }, { ".js", "text/javascript; charset=utf-8" },
         { ".json", Plain }, { ".jpg", "image/jpeg" }, { ".png", "image/png" }, { ".bin", "application/octet-stream" }, { ".ttf", "font/ttf" } };
 
     // Pages and scripts are read again every time. The rendered plaster is large and rarely
     // changes, so the browser may keep it and only asks whether it is still the same.
-    static readonly HashSet<string> pages = new HashSet<string>(("index.html style.css scene.js studio.js fullscreen-artwork.html fullscreen-artwork.css fullscreen-artwork.js "+
-        "gallery.html gallery.css gallery.js gallery-lyrics.js fullscreen-input.html fullscreen-input.css fullscreen-input.js").Split(' '));
+    static readonly HashSet<string> pages = new HashSet<string>(("index.html style.css colours.js scene.js studio.js fullscreen-artwork.html fullscreen-artwork.css fullscreen-artwork.js "+
+        "gallery.html gallery.css gallery.js gallery-lyrics.js chalk.js beat.js lights.js mainstage.js fullscreen-input.html fullscreen-input.css fullscreen-input.js").Split(' '));
     static readonly HashSet<string> pieces = Pieces();
     static HashSet<string> Pieces()
     {
         var all = new HashSet<string> { "plaster/breaks.json", "fonts/ArchivoBlack-Regular.ttf", "fonts/Anton-Regular.ttf" };
         foreach (string size in new[] { "wide", "screen" }) { all.Add("plaster/"+size+"-tint.jpg"); for (int wall = 0; wall < 5; wall++) { all.Add("plaster/"+size+"-"+wall+".jpg"); all.Add("plaster/"+size+"-"+wall+"-small.jpg"); } }
+        foreach (string stage in new[] { "dj-2026-", "dj-2018-" }) for (int sheet = 0; sheet < 4; sheet++) { all.Add("plaster/"+stage+sheet+".jpg"); all.Add("plaster/"+stage+sheet+"-small.jpg"); }
+        foreach (string size in new[] { "", "-small" }) all.Add("plaster/dj-crowd"+size+".jpg");
         all.Add("plaster/bar.png");
-        // The same pieces in white and in dark plaster. Only the sign for the other mode differs.
+        // The same pieces in white and in dark plaster. The other colours are made from these (Colours.cs).
         foreach (string plaster in new[] { "plaster/", "plaster/dark/" })
         {
             foreach (string name in "page-break shelf-break cover".Split(' ')) all.Add(plaster+name+".png");
-            foreach (string word in ("home new radio library playlists search "+(plaster.EndsWith("dark/") ? "sun" : "moon")).Split(' ')) { all.Add(plaster+"word-"+word+".png"); all.Add(plaster+"word-ash-"+word+".png"); }
+            foreach (string word in "home new radio library playlists search colour".Split(' ')) { all.Add(plaster+"word-"+word+".png"); all.Add(plaster+"word-ash-"+word+".png"); }
             foreach (string word in "recently-added artists albums songs".Split(' ')) { all.Add(plaster+"shelf-"+word+".png"); all.Add(plaster+"shelf-ash-"+word+".png"); }
         }
         foreach (string name in "pp2 lp70 e12 cd tape chip".Split(' ')) all.Add("plaster/break-"+name+".bin");
@@ -45,8 +47,13 @@ static class Server
         return Types.TryGetValue(Path.GetExtension(name), out type) ? type : "application/octet-stream";
     }
     // The file behind a name, or nothing: only what is on the lists is ever given out.
-    public static string Find(string name, bool spotify, out bool piece)
+    // `colour` says which plaster it has to be cast in, when that is neither the white nor the dark one.
+    public static string Find(string name, bool spotify, out bool piece, out Colour colour)
     {
+        colour = null;
+        string[] part = name.Split('/');
+        if (part.Length == 3 && part[0] == "plaster" && part[1] != "dark" && part[2].EndsWith(".png") && (colour = Colour.Of(part[1])) != null)
+            name = "plaster/"+(colour.Dark && part[2] != "bar.png" ? "dark/" : "")+part[2];      // the bar is dark concrete with every plaster
         piece = pieces.Contains(name);
         if (!piece && !pages.Contains(name) && !(spotify && Spotify.Files.Contains(name))) return null;
         string file = Path.Combine(Helper.Root, name.Replace('/', '\\'));
@@ -125,9 +132,15 @@ static class Server
                     if (request.Path == "/float" && request["Sec-WebSocket-Key"] != null)
                     {
                         if (request["Host"] != Host || request["Origin"] != "http://"+Host) { await Reply(stream, 403, "{\"error\":\"Local access only\"}", false); return; }
-                        byte[] yes = Encoding.ASCII.GetBytes("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "+Float.Accept(request["Sec-WebSocket-Key"])+"\r\n\r\n");
-                        await stream.WriteAsync(yes, 0, yes.Length);
+                        await Greet(stream, request);
                         await Float.Talk(stream);
+                        return;
+                    }
+                    if (request.Path == "/sound" && request["Sec-WebSocket-Key"] != null)
+                    {
+                        if (request["Host"] != Host || request["Origin"] != "http://"+Host) { await Reply(stream, 403, "{\"error\":\"Local access only\"}", false); return; }
+                        await Greet(stream, request);
+                        await Sound.Talk(stream);
                         return;
                     }
                     bool stay = !string.Equals(request["Connection"], "close", StringComparison.OrdinalIgnoreCase);
@@ -137,6 +150,11 @@ static class Server
             }
         }
         catch (Exception) { }       // the browser went away
+    }
+    static Task Greet(NetworkStream stream, Request request)
+    {
+        byte[] yes = Encoding.ASCII.GetBytes("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "+Float.Accept(request["Sec-WebSocket-Key"])+"\r\n\r\n");
+        return stream.WriteAsync(yes, 0, yes.Length);
     }
     static async Task<int> ReadSome(NetworkStream stream, byte[] buffer, int at)
     {
@@ -177,12 +195,14 @@ static class Server
             if (request.Method == "GET")
             {
                 bool piece;
-                string file = Find(request.Path == "/" ? "index.html" : request.Path.Substring(1), false, out piece);
+                Colour colour;
+                string file = Find(request.Path == "/" ? "index.html" : request.Path.Substring(1), false, out piece, out colour);
                 if (file != null)
                 {
-                    string mark = piece ? Mark(file) : null;
+                    string mark = piece ? Mark(file, colour) : null;
                     if (piece && request["If-None-Match"] == mark) { await Send(stream, 304, TypeOf(file), mark, null, 0, stay); return; }
-                    using (var data = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite|FileShare.Delete, 65536)) await Send(stream, 200, TypeOf(file), mark, data, data.Length, stay, inside ? "https://xpui.app.spotify.com" : "'none'");
+                    if (colour != null) { using (var data = new MemoryStream(colour.Cast(file))) await Send(stream, 200, TypeOf(file), mark, data, data.Length, stay); return; }
+                    using (var data = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite|FileShare.Delete, 65536)) await Send(stream, 200, TypeOf(file), mark, data, data.Length, stay, inside ? SpotifyPage : "'none'");
                     return;
                 }
                 if (request.Path == "/state") { await Reply(stream, 200, await Media.State(), stay); return; }
@@ -207,10 +227,10 @@ static class Server
         Helper.Log("answer to "+request.Path+": "+problem);
         await Reply(stream, 503, "{\"error\":\"Windows media bridge unavailable\"}", stay);
     }
-    static string Mark(string file)
+    static string Mark(string file, Colour colour)
     {
         var info = new FileInfo(file);
-        return "\""+info.Length.ToString("x")+"-"+info.LastWriteTimeUtc.Ticks.ToString("x")+"\"";
+        return "\""+info.Length.ToString("x")+"-"+info.LastWriteTimeUtc.Ticks.ToString("x")+(colour == null ? "" : "-"+colour.Mark)+"\"";
     }
     static async Task Reply(NetworkStream stream, int status, string json, bool stay)
     {

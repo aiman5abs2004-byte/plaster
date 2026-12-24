@@ -20,7 +20,7 @@ function dressed() {
   const now = getComputedStyle(root), stack = getComputedStyle(document.body).fontFamily, names = new Set(stack.split(',').map(n => n.trim().replace(/["']/g, ''))), faces = [];
   for (const sheet of document.styleSheets) { let rules; try { rules = sheet.cssRules; } catch { continue; } if (/xpui/.test(sheet.href || '')) for (const rule of rules) if (rule.type === 5 && names.has(rule.style.getPropertyValue('font-family').replace(/["']/g, ''))) faces.push(rule.cssText); }
   const values = [...COLOURS, ...SIGNS.map(n => 'sign-'+n)].map(n => `--${n}:${now.getPropertyValue('--'+n).trim()};`).join('');
-  return `${faces.join('\n')}\n:root{${values}--text:${stack}; font-family:var(--text);}\n${css}`;
+  return `${faces.join('\n')}\n:root{${values}--text:${stack}; font-family:var(--text);}\n${S.coat(css, S.mode)}`;
 }
 
 // ---- Its parts --------------------------------------------------------------------------------------------

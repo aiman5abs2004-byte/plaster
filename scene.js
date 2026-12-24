@@ -1272,16 +1272,17 @@ function drawMesh(object,p=object.cut?broken:plain) {
   if (object.kind!==4 && object.kind!==5) shadeObject(p,object);
   gl.drawArrays(gl.TRIANGLES,0,object.g.count);
 }
-// In the dark room everything is cast in the plaster of its walls (gallery.js): dark all over, what was
+// In the dark rooms everything is cast in the plaster of their walls (gallery.js): dark all over, what was
 // paler than the rest still a little paler, and a dyed cast keeps its dye. Only the lettering on the
-// casts turns the other way round, so that it can be read.
-let night=0;
+// casts turns the other way round, so that it can be read. In the light rooms it takes their pigment.
+let night=0, deepPlaster=[.0730,.0716,.0692], palePlaster=[1,1,1];
 function plasterOf({color,kind}) {
   const day=color.slice(0,3).map(c=>Math.pow(c,2.2));
+  if (palePlaster[0]!==1&&kind!==12) { const own=Math.min(1,Math.max(0,1-Math.min(...day)/Math.max(...day,1e-4)-.14)/.2); day.forEach((c,i)=>{day[i]=c*(1+(palePlaster[i]-1)*(1-own));}); }
   if (!night) return day;
   const bright=Math.max(.25*day[0]+.65*day[1]+.10*day[2],1e-4), deep=Math.pow(bright/.785,.6);
   const dye=1.7*Math.min(1,Math.max(0,1-Math.min(...day)/Math.max(...day,1e-4)-.14)/.2);     // a grey one has none
-  return day.map((c,i)=>c+((kind===12?.30:[.0730,.0716,.0692][i]*deep*Math.pow(c/bright,dye))-c)*night);
+  return day.map((c,i)=>c+((kind===12?.30:deepPlaster[i]*deep*Math.pow(c/bright,dye))-c)*night);
 }
 let frameSink, canPresent, view=null;
 let minimumRenderSize = 0;
@@ -1546,7 +1547,8 @@ function advanceTonearm(now, dt, clearing) {
 }
 
 function beginHandoff(id) {
-  if (reducedMotion.matches) return false;
+  // A record that rests, as on the main stage, changes at once.
+  if (reducedMotion.matches || suspended) return false;
   const outgoing=handoff&&!handoff.incoming?handoff.time:0;
   const next={id,time:outgoing,lastFrame:0};
   if (handoff?.incoming) queuedHandoff=next;
@@ -2007,6 +2009,6 @@ interaction.addEventListener('keydown',event => {
     if (!inspecting) toggleArtworkCover();
   }
 });
-window.player3D={prepareTrackArtwork,rotateBy,toggleCase,createFrame,beginHandoff,resolveHandoff,finishHandoff,setPlaybackTimeline,setInspectionEnabled,setTurntableEnabled,setSuspended(value){suspended=value},toggleInspection,setRenderSize(size,fit=false){minimumRenderSize=size;miniFraming=fit},setRenderLimit(size){maximumRenderSize=Math.min(size,hardwareLimit)},setQuality(wanted){Object.assign(quality,wanted);meter.cost=0},cost(){meter.wanted=true;return meter.cost},setChromeAccent(color,grey=false,colors=[color,color,color,color]){const next=colors.flatMap(one=>{const peak=Math.max(...one,1e-4);return grey?[.60,.68,.76]:one.map(c=>c/peak*.95+.012);});if(next.some((c,i)=>Math.abs(c-gemTarget[i])>.002)){gemFrom=gemColor;gemTarget=next;gemStart=reducedMotion.matches?-1e9:performance.now();artworkVersion++;}},setGround(value){groundShadow=value;},setNight(value){if(night!==value){night=value;artworkVersion++;}},ready(){return relicsReady},setFrameSink(sink,ready){frameSink=sink;canPresent=ready},setPreferences,setTrack(track){trackTitle=track.title||'LUCENT SESSIONS';if(format==='tape')setTapeEngraving(trackTitle);if(track.id!==artId){if(track.artworkImage){artId=track.id;if(trackArt.image!==track.artworkImage)upload(track.artworkImage)}else{const match=track.art?.match(/^url\("(.*)"\)$/);artwork(track.id,match?.[1])}}},setPlaying(v){playing=v},open(v){openTarget=v?2.55:0},reset:resetPose,flip(apply){if(matchMedia('(prefers-reduced-motion: reduce)').matches){apply();return Promise.resolve()}return new Promise(resolve=>{flipJob={start:performance.now(),apply,resolve,changed:false}})},getState(){return{format,open:openTarget>0,rotation:[rx,ry,rz],meshes:opaque.length+transparent.length,frame,inspecting,discRotation:[inspectX,inspectY],inspection,inspectionAlignment,coverOpen,coverAngle,turntable:turntableModel,tonearm:{cue:armCue,yaw:armYaw,pitch:armPitch}}}};
+window.player3D={prepareTrackArtwork,rotateBy,toggleCase,createFrame,beginHandoff,resolveHandoff,finishHandoff,setPlaybackTimeline,setInspectionEnabled,setTurntableEnabled,setSuspended(value){suspended=value},toggleInspection,setRenderSize(size,fit=false){minimumRenderSize=size;miniFraming=fit},setRenderLimit(size){maximumRenderSize=Math.min(size,hardwareLimit)},setQuality(wanted){Object.assign(quality,wanted);meter.cost=0},cost(){meter.wanted=true;return meter.cost},setChromeAccent(color,grey=false,colors=[color,color,color,color]){const next=colors.flatMap(one=>{const peak=Math.max(...one,1e-4);return grey?[.60,.68,.76]:one.map(c=>c/peak*.95+.012);});if(next.some((c,i)=>Math.abs(c-gemTarget[i])>.002)){gemFrom=gemColor;gemTarget=next;gemStart=reducedMotion.matches?-1e9:performance.now();artworkVersion++;}},setGround(value){groundShadow=value;},setNight(value,deep=deepPlaster,pale=palePlaster){if(night!==value||deep.some((c,i)=>c!==deepPlaster[i])||pale.some((c,i)=>c!==palePlaster[i])){night=value;deepPlaster=deep;palePlaster=pale;artworkVersion++;}},ready(){return relicsReady},setFrameSink(sink,ready){frameSink=sink;canPresent=ready},setPreferences,setTrack(track){trackTitle=track.title||'LUCENT SESSIONS';if(format==='tape')setTapeEngraving(trackTitle);if(track.id!==artId){if(track.artworkImage){artId=track.id;if(trackArt.image!==track.artworkImage)upload(track.artworkImage)}else{const match=track.art?.match(/^url\("(.*)"\)$/);artwork(track.id,match?.[1])}}},setPlaying(v){playing=v},open(v){openTarget=v?2.55:0},reset:resetPose,flip(apply){if(matchMedia('(prefers-reduced-motion: reduce)').matches){apply();return Promise.resolve()}return new Promise(resolve=>{flipJob={start:performance.now(),apply,resolve,changed:false}})},getState(){return{format,open:openTarget>0,rotation:[rx,ry,rz],meshes:opaque.length+transparent.length,frame,inspecting,discRotation:[inspectX,inspectY],inspection,inspectionAlignment,coverOpen,coverAngle,turntable:turntableModel,tonearm:{cue:armCue,yaw:armYaw,pitch:armPitch}}}};
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();document.getElementById('render-error').hidden=false;document.getElementById('render-error').textContent='The 3D display was interrupted. Reload to restore it.'});
 })();
