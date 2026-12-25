@@ -1347,9 +1347,9 @@ function chalkOf(item, picture, until) {
   const again = Math.floor((since-4)/4);
   return { name:'line', step:92+again, from:until+4+again*4, lively:0 };
 }
-function chalked(view, camera, { colours, rim, jerk=0 }) {
+function chalked(view, camera, { colours, rim, jerk=0, pale=false }) {
   if (!shown.length || !chalk) return;
-  const eye = [camera.x, EYE+camera.y, 0], still = reducedMotion.matches, dark = night > 0 ? chalk.sticks(colours, STICKS.dark) : null, bright = night < 1 ? chalk.sticks(colours, STICKS.light) : null;
+  const eye = [camera.x, EYE+camera.y, 0], still = reducedMotion.matches, dark = night > 0 || pale ? chalk.sticks(colours, STICKS.dark) : null, bright = night < 1 && !pale ? chalk.sticks(colours, STICKS.light) : null;
   const sets = dark && bright ? dark.map((set, i) => set.map((stick, k) => stick.map((c, v) => bright[i][k][v]+(c-bright[i][k][v])*night))) : dark || bright;
   chalk.begin(view, rim);
   for (const { card, moment, leaving } of shown) {

@@ -19,6 +19,8 @@ inline void tower() {
   { With at_(move(V3(-4.2f, 0, .35f))); Curtain c; c.bay = 1.4f; c.storey = 4.3f; c.band = 0; c.busy = 1; c.frame = STEEL; glassy(8.4f, 86.7f, 91, c); }
   lattice(-8.15f, -5.55f, 9.3f, 92.f, -2.7f, .15f, 2, 3.28f, .17f, true); lattice(5.55f, 6.55f, 9.3f, 92.f, -2.7f, -.1f, 1, 3.28f, .16f);
   { With m((uint8_t)STEEL); for (int i = 0; i < 26; i++) { float y = 9.3f+i*3.18f; beam(V3(6.5f,y,-.4f), V3(7.35f,y,-.4f), .15f); beam(V3(7.35f,y,-.4f), V3(6.5f,y+.8f,-.4f), .08f); } for (float y : { 68.9f, 70.6f, 72.6f }) { beam(V3(-5.3f,y,.4f), V3(5.3f,y,.4f), .22f); } for (int i = 0; i <= 8; i++) beam(V3(-5.25f+i*1.31f,68.4f,.3f), V3(-5.25f+i*1.31f,73.5f,.3f), .12f); catwalk(-5.3f, 5.3f, 69.f, -.4f, 1.1f); }
+  { With m((uint8_t)STEEL); Dye zinc(STEEL, V3(.30f,.305f,.31f)); for (float x : { -7.95f, -7.45f }) beam(V3(x,9.3f,.34f), V3(x,92,.34f), .06f); for (float y = 9.6f; y < 92; y += .36f) beam(V3(-7.95f,y,.34f), V3(-7.45f,y,.34f), .035f); for (float y = 13; y < 90; y += 6.56f) { beam(V3(-7.95f,y,.15f), V3(-7.95f,y,.34f), .05f); box(V3(-6.45f, y-.4f, .2f), V3(-5.8f, y+.55f, .5f)); } }
+  { With m((uint8_t)DARK); for (float x : { -5.68f, -5.60f, 5.72f }) rod(V3(x,9.3f,.28f), V3(x,88,.28f), .04f, 4); for (float y = 15.6f; y < 86; y += 9.84f) tube({ V3(-8.05f,y,.3f), V3(-7.0f,y-.55f,.42f), V3(-5.65f,y,.3f) }, { .035f,.035f,.035f }, 4); }
   // the sides: the running line all round, one tall display to Broadway and one to Seventh Avenue
   { float w = span(3.3f,-.4f,6.1f,22.8f); With at_(front(6.1f, 22.8f, 3.3f, -.4f)); (void)w; }
   auto west1 = front(3.3f, -.4f, 6.1f, 22.8f), west2 = front(6.1f, 22.8f, 9.3f, 41.8f), east1 = front(-6.6f, 23.3f, -3.3f, .4f), east2 = front(-9.6f, 44.1f, -6.6f, 23.3f), south = front(9.3f, 41.8f, -9.6f, 44.1f);

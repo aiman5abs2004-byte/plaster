@@ -166,8 +166,8 @@ for (const key of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParamete
 // screen, `cap` how high its capitals look, and `good` how well it can be read.
 function fit(screen, text, only) {
   const [n, , , part, tall, , , wide, high] = screen, [W, H] = metres[n-1], drum = boards[n-1].length < 9, h = tall*H, w = drum ? Math.min(part*W, 1.80*boards[n-1][4]) : part*W, up = high/h, across = drum ? up : wide/w; let best = null;      // around a drum a word only goes as far as one sees it well
-  for (const style of only === undefined ? [1, 0] : [only]) for (const turned of high > 1.35*w*across ? [0, 1] : [0]) {
-    const long = turned ? .88*high : .86*w*across, room = turned ? .78*w*across : .76*high, unit = Math.min(long/(2*sheet.half(text, style)), room), cap = Math.min(room, unit*(style ? 1.45 : 1.15)), good = Math.sqrt(unit*cap)*(turned ? .45 : 1)*(style ? 1 : 1.08);
+  for (const style of only === undefined ? [0] : [only]) for (const turned of high > 1.35*w*across ? [0, 1] : [0]) {
+    const long = turned ? .88*high : .86*w*across, room = turned ? .78*w*across : .76*high, unit = Math.min(long/(2*sheet.half(text, style)), room), cap = Math.min(room, unit*(style ? 1.45 : 1.32)), good = Math.sqrt(unit*cap)*(turned ? .24 : 1)*(style ? 1 : 1.08);
     if (best && good <= best.good) continue;
     // On a screen that is seen from the side a word is drawn broader, up to a point.
     let run = unit/(turned ? up : across), rise = cap/(turned ? across : up); run = Math.min(run, rise*2.2); rise = Math.min(rise, run*2.6);
@@ -327,14 +327,9 @@ vec3 spelled(int id, vec2 k, vec2 kx, vec2 ky, vec2 size, vec3 ground, float own
   // First the letter that was there turns away, then the new one turns towards the viewer.
   // In between the screen is empty: the last word has left, and this one is not sung yet.
   float gone=(uSaid.x-b.z)/uSaid.y, comes=max(b.z+(o.z>0.?.40*uSaid.y:0.),b.w-${SOON}), t=.40+(uSaid.x-comes)/uSaid.y; bool old=t<.40; if (old) t=gone;
-  bool empty=old&&(gone>=.40||o.z<=0.); vec2 S=old?o.zw:a.zw, at=old?o.xy:b.xy, F=(S.x>0.?S:size/size.y)/size, m=(k-a.xy)*size, look=clamp(gLean,-1.2,1.2); bool any=S.x>0.&&!empty; float which=old?h.y:h.x, main_=mod(which,16.)>7.5?.34:1.; vec3 ink=uInk[int(mod(which,4.))].rgb, c=ground;
+  bool empty=old&&(gone>=.40||o.z<=0.); vec2 S=old?o.zw:a.zw, at=old?o.xy:b.xy, F=(S.x>0.?S:size/size.y)/size, m=(k-a.xy)*size, look=clamp(gLean,-1.2,1.2); bool any=S.x>0.&&!empty; float which=old?h.y:h.x, main_=mod(which,16.)>7.5?.34:1.; vec3 ink=uInk[int(mod(which,4.))].rgb, c=ground; ink=mix(mix(vec3(dot(ink,vec3(.25,.60,.15))),ink,.80),vec3(1.,.97,.92),.12);      // a lamp behind milky plastic, no pure colour
   float px=.5*(length(vec2(kx.x,ky.x))*size.x*F.x+length(vec2(kx.y,ky.y))*size.y*F.y);
-#ifdef FLATTER
-  const float deep=0.;
-#else
-  // What is small in the window is flat; the larger it is, the deeper one sees into the screen.
-  float deep=smoothstep(.042,.022,px);
-#endif
+  const float deep=0.;                                      // a word is a part of the film the screen shows: flat, as everything on a screen is
   // The room behind the glass: a back wall, and four walls that lead to it. Lengths are metres here.
   float R=.60*min(size.x,size.y), z=0.; vec2 q=m;
   if (deep>0.) {
@@ -355,13 +350,13 @@ vec3 spelled(int id, vec2 k, vec2 kx, vec2 ky, vec2 size, vec3 ground, float own
   // From left to right it fills with light while it is sung.
   float edge=mix(-h.z-.10,h.z+.10,clamp((uSaid.x-b.w)/h.w,0.,1.)), lit=old?1.:1.-smoothstep(edge-.08,edge+.08,f0.x*slim), front=clamp(.5-f/pq,0.,1.), side=clamp(.5-least/pq,0.,1.), small=smoothstep(.030,.090,px);
   // Its light falls on the walls.
-  float near=max(rim(at,q*F),0.); c+=ink*(.24*exp(-near*4.2)+.05*exp(-near*1.3))*mix(.30,1.,lit)*there;
-  // Its front is round like a cushion of glass: where it bends up it is brighter, where it bends down darker. What one sees of its sides is a deeper colour.
-  vec3 face=mix(ink*.82,min(ink*1.10,1.),smoothstep(-.6,.6,f0.y+.35*f0.x)), dye=ink*mix(vec3(1.),ink/max(max(ink.r,max(ink.g,ink.b)),.01),.8), flank=dye*.4;
+  float near=max(rim(at,q*F),0.); c*=1.-.62*there*exp(-near*1.5); c*=1.-.62*there*deep*smoothstep(.30,-.06,rim(at,q*F+vec2(-.07,.10))); c+=ink*(.12*exp(-near*9.)+.03*exp(-near*2.))*mix(.30,1.,lit)*there;
+  // A built letter: a flat front of milky plastic, lit from behind by rows of lamps, a narrow bevel round it and sides of painted sheet metal.
+  vec3 face=ink*(.94+.06*smoothstep(-.6,.6,f0.y)), dye=ink*mix(vec3(1.),ink/max(max(ink.r,max(ink.g,ink.b)),.01),.8), flank=dye*.4;
   if (deep>0.) {
-    vec2 u=f0*fine, slope=vec2(rim(at,u+vec2(.012,0.))-rim(at,u-vec2(.012,0.)),rim(at,u+vec2(0.,.012))-rim(at,u-vec2(0.,.012))); slope/=max(length(slope),1e-4); float up=dot(slope,sunny), steep=clamp(1.+f/.115,0.,1.), cut_=steep*steep*deep;
-    face+=(1.-face)*.24*deep*exp(-pow((f0.x*.9-f0.y*.35+1.5-3.*fract(uSaid.x*.22+own*.2))*5.,2.)); face*=1.+.10*deep*(1.-steep); face=mix(face,up>0.?mix(ink,vec3(1.),.46*up):ink*(1.+.60*up),cut_*.92); face+=vec3(1.)*.30*deep*pow(max(up,0.),3.)*exp(-pow((f+.050)*34.,2.));
-    vec2 v=(s.xy+d.xy*g)*fine; slope=vec2(rim(at,v+vec2(.012,0.))-rim(at,v-vec2(.012,0.)),rim(at,v+vec2(0.,.012))-rim(at,v-vec2(0.,.012))); slope/=max(length(slope),1e-4); float into=clamp((g-t0)/max(t1-t0,1e-3),0.,1.); flank=dye*(.34+.26*dot(slope,sunny))*mix(1.05,.50,into);
+    vec2 u=f0*fine, slope=vec2(rim(at,u+vec2(.012,0.))-rim(at,u-vec2(.012,0.)),rim(at,u+vec2(0.,.012))-rim(at,u-vec2(0.,.012))); slope/=max(length(slope),1e-4); float up=dot(slope,sunny), steep=smoothstep(-.034,-.022,f), cut_=steep*deep;
+    face+=(1.-face)*.045*deep*exp(-pow((f0.x*.9-f0.y*.35+1.5-3.*fract(uSaid.x*.22+own*.2))*5.,2.)); face=mix(face,up>0.?mix(ink*.80,vec3(1.),.30*up):ink*(.62+.30*up),cut_*.85);
+    vec2 v=(s.xy+d.xy*g)*fine; slope=vec2(rim(at,v+vec2(.012,0.))-rim(at,v-vec2(.012,0.)),rim(at,v+vec2(0.,.012))-rim(at,v-vec2(0.,.012))); slope/=max(length(slope),1e-4); float into=clamp((g-t0)/max(t1-t0,1e-3),0.,1.); flank=mix(dye,vec3(dot(dye,vec3(.25,.60,.15))),.25)*(.27+.17*dot(slope,sunny))*mix(1.05,.38,into)*(.90+.20*soft(vec2(v.x*40.,into*3.)));
   }
   // Before it is sung it is only an outline of light, front and back, and one sees through it.
   float line=clamp(.5-(abs(f+.026)-max(.020,pq*.6))/pq,0.,1.)*(1.-small), hind=clamp(.5-(abs(rim(at,(s.xy+d.xy*t1)*fine)+.022)-.010)/pq,0.,1.)*deep;

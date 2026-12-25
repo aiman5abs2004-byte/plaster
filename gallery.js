@@ -680,7 +680,7 @@ mix();
 // more), so in a low one the words stand further back.
 const HUD = window.parent !== window ? 196 : 160;
 // In the square the screens say the words, so none are built.
-const groundNow = () => theme === 'building' ? { silent:true, walls:[] } : window.createMainStage.groundOf(theme, Math.max(innerWidth, 1)/Math.max(innerHeight, 1), { LENS, EYE });
+const groundNow = () => theme === 'building' ? { silent:true, walls:[] } : theme === 'globe' ? window.createGlobe.groundOf(Math.max(innerWidth, 1)/Math.max(innerHeight, 1), { LENS, EYE, HORIZON }) : window.createMainStage.groundOf(theme, Math.max(innerWidth, 1)/Math.max(innerHeight, 1), { LENS, EYE });
 const mains = {};      // the stages that were opened, by name
 let main = null, closing = 0;
 const onStage = () => theme !== 'shards';
@@ -713,7 +713,7 @@ function resize() {
   if (targets) for (const item of Object.values(targets).flat()) item.free();
   const w = canvas.width, h = canvas.height, half = [Math.ceil(w/2), Math.ceil(h/2)], quarter = [Math.ceil(w/4), Math.ceil(h/4)];
   // The square has pictures of its own (square.js).
-  targets = theme === 'building' ? {} : {
+  targets = theme === 'building' || theme === 'globe' ? {} : {
     scene: target(w, h, { depth:true, samples:Math.min(samples, gl.getParameter(gl.MAX_SAMPLES)) }),
     flat: target(w, h),
     // Only the room with the shards has shadows of the words, a bare floor and drawings of itself. Only a stage has beams of light.
@@ -734,7 +734,7 @@ function resize() {
 // The other room is fetched first. Then the wall closes for a moment, as when the player opens, and behind it
 // one room takes the place of the other.
 async function openStage(name) {
-  const one = mains[name] ??= (name === 'building' ? window.createSquare : window.createMainStage)(gl, { program, bind, clampTexture, screenVertex, LENS, HORIZON, EYE, fullScreen, picture, wake, target, NOISE:NOISE_UNIT, font:lyrics.font }, name);
+  const one = mains[name] ??= ({ building:window.createSquare, globe:window.createGlobe }[name] ?? window.createMainStage)(gl, { program, bind, clampTexture, screenVertex, LENS, HORIZON, EYE, fullScreen, picture, wake, target, NOISE:NOISE_UNIT, font:lyrics.font }, name);
   if (name === theme) main = one;
   if (accent?.image && one.art.image !== accent.image) one.setCover(accent.image);
   one.empty(!accent?.image || window.gallery?.empty);
@@ -1071,6 +1071,11 @@ function drawStage(now, dt, still) {
     // The square is drawn as a whole, from its own light to the last curve, and each colour of the menu is a time of the day there.
     Object.assign(state, { song:lyrics.words(), moment:lyrics.songTime(now)/1000, ...named, inks:lyrics.inks(gem.now), night, from:last, to:next, part:easeInOut(way) });
     if (window.gallery.empty) state.title = '';
+    if (main.chalk) {
+      // The eye hangs still, so the words do too. There it is always dark behind them.
+      Object.assign(camera, { x:0, y:0 }); frontView.matrix = viewMatrix(false);
+      state.write = () => lyrics.chalked(frontView, camera, { colours:gem.now, rim:[0, 0, 0, .50], jerk:still ? 0 : main.desk.punch, pale:true });
+    }
     main.step(dt, state);
     main.show(state, { width:canvas.width, height:canvas.height, samples:LEVELS[quality.level].samples });
     return;

@@ -22,7 +22,7 @@ static class Server
     // Pages and scripts are read again every time. The rendered plaster is large and rarely
     // changes, so the browser may keep it and only asks whether it is still the same.
     static readonly HashSet<string> pages = new HashSet<string>(("index.html style.css colours.js scene.js studio.js fullscreen-artwork.html fullscreen-artwork.css fullscreen-artwork.js "+
-        "gallery.html gallery.css gallery.js gallery-lyrics.js chalk.js beat.js lights.js mainstage.js square-plan.js square-life.js square-words.js square.js fullscreen-input.html fullscreen-input.css fullscreen-input.js").Split(' '));
+        "gallery.html gallery.css gallery.js gallery-lyrics.js chalk.js beat.js lights.js mainstage.js square-plan.js square-life.js square-words.js square.js globe-plan.js globe-life.js globe.js fullscreen-input.html fullscreen-input.css fullscreen-input.js").Split(' '));
     static readonly HashSet<string> pieces = Pieces();
     static HashSet<string> Pieces()
     {
@@ -31,7 +31,8 @@ static class Server
         foreach (string stage in new[] { "dj-2026-", "dj-2018-" }) for (int sheet = 0; sheet < 4; sheet++) { all.Add("plaster/"+stage+sheet+".jpg"); all.Add("plaster/"+stage+sheet+"-small.jpg"); }
         foreach (string size in new[] { "", "-small" }) all.Add("plaster/dj-crowd"+size+".jpg");
         foreach (string view in "a n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 s1 s2 s3 s4 s5 s6 around".Split(' ')) { all.Add("plaster/building-"+view+"-map.png"); for (int sheet = 0; sheet < 4; sheet++) all.Add("plaster/building-"+view+"-"+sheet+".avif"); }
-        all.Add("plaster/building-life.png"); all.Add("plaster/bar.png");
+        all.Add("plaster/building-life.png");
+        foreach (string one in "globe-0.avif globe-1.avif globe-2.avif globe-3.avif globe-map.png globe-life.png globe-road.png".Split(' ')) all.Add("plaster/"+one); all.Add("plaster/bar.png");
         // The same pieces in white and in dark plaster. The other colours are made from these (Colours.cs).
         foreach (string plaster in new[] { "plaster/", "plaster/dark/" })
         {

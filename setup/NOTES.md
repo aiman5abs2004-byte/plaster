@@ -1,12 +1,12 @@
 **New in this version**
 
-- **A third theme: Building.** New York's Times Square in its real size, with wet streets that mirror the lights, glass, light rays, moving traffic and people. Your cover is on the tower in the middle and on every printed board. The words of the song are on the screens, one word on each, and come from left to right as they are sung. No real advertisement or logo is shown.
-- The colour of the menu sets the time of the day there: Bright is a clear day, Sandstone the last sun, Lapis the blue hour, Dark a wet night. The clouds have real depth and drift slowly.
-- In the breaks of a song the player walks through the square.
-- **DJ Set:** fireworks go up behind both stages, and the loudspeakers beside them are gone.
-- For the lights of Building the helper measures how loud Apple Music or Spotify is, as it does for DJ Set, and only while the theme is on the screen. It hears neither the microphone nor other programs, and records nothing.
-- The download is 64 MB instead of 38, because of the pictures of the square.
-- Your choice from before stays. Building is in the same menu as the colours, under Theme.
+- **A fourth theme: Globe.** A city in the desert, seen from a drone that hangs still in the air. Your cover is wrapped around a giant ball of lamps and turns slowly with it, and its light falls on the houses, roads and trees around it. The words stand left and right as lines of chalk in the colours of the cover.
+- **Building is made anew.** Walls, panes, cars and paving stones have finer surfaces. Behind the windows are real rooms: shops with shelves, clothes and people, offices with lamps, desks and blinds.
+- The screens of the square show the rows of lamps they are made of, as they do when you stand in front of them.
+- The light in the houses is natural now, warm or cool from room to room. The cover colours the screens, the signs and the words.
+- The words lie flat on their screens and are easier to read.
+- People no longer walk along the road.
+- Your choice from before stays. Globe is in the same menu as the colours, under Theme.
 
 **You have version 1.0.0?** It can't update itself yet. Download the setup below once and open it. Your choices stay.
 

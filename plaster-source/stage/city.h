@@ -40,7 +40,7 @@ inline void looks() { auto set = [](int m, V3 c, float shine = 0, float rough = 
 // Things of one material may have a colour and a surface of their own.
 struct Dyed { uint8_t m; V3 c; uint8_t surface = USUAL; Cut cut; }; vector<Dyed> dyed{ { 0, V3() } };
 inline uint8_t usual(int m) { return m == ASHLAR ? LIMESTONE : m == BRICK ? REDBRICK : m == CAST ? PRECAST : USUAL; }
-inline u32 dyeOf(int m, V3 c, uint8_t surface = USUAL, Cut k = {}) { if (!surface) surface = usual(m); static std::map<std::array<int,8>, u32> known; auto q = [](float x) { return (int)roundf(x*1000); }; const std::array<int,8> key{ m*100+surface, q(c.x), q(c.y), q(c.z), q(k.w), q(k.h), q(k.u), q(k.v) }; auto it = known.find(key); if (it != known.end()) return it->second;
+inline u32 dyeOf(int m, V3 c, uint8_t surface = USUAL, Cut k = {}) { if (!surface) surface = usual(m); static std::map<std::array<int,16>, u32> known; auto q = [](float x) { return (int)roundf(x*1000); }; const std::array<int,16> key{ m*100+surface, q(c.x), q(c.y), q(c.z), q(k.w), q(k.h), q(k.u), q(k.v), q(k.bay), q(k.storey), q(k.bu), q(k.bv), q(k.half), q(k.sill), q(k.high), q(k.ac) }; auto it = known.find(key); if (it != known.end()) return it->second;
   if (dyed.size() >= ROOM0) { printf("too many colours\n"); exit(1); } dyed.push_back({ (uint8_t)m, c, surface, k }); return known[key] = (u32)dyed.size()-1; }
 struct Dye : Part { Dye(int m, V3 c, uint8_t surface = USUAL, Cut k = {}) : Part(dyeOf(m, c, surface, k)) {} };
 inline bool owns(int m, u32 o) { return o && o < dyed.size() && dyed[o].m == m; }
@@ -51,38 +51,62 @@ inline bool isWall(int m) { return m == CAST || m == ASHLAR || m == BRICK || m =
 inline float grout(float u, float v, float w, float h, float* t, int seed) { float row = floorf(v/h), off = fmodf(fabsf(row), 2) > .5f ? .5f : 0; float c = floorf(u/w+off), fu = (u/w+off-c)*w, fv = (v/h-row)*h; if (t) *t = hash1((int)row, (int)c, seed); return min(min(fu, w-fu), min(fv, h-fv)); }
 inline void flatOn(V3 p, V3 n, float& u, float& v) { if (fabsf(n.y) > .75f) { u = p.x; v = p.z; } else { V3 a = unit(cross(V3(0,1,0), n)); u = dot(p, a); v = p.y; } }
 struct Skin { V3 n; float a; V3 hue; };      // hue: the colour, a: how light it is
+inline float cracks(V3 p, float scale, int seed);
+#include "m_ground.h"
+#include "m_things.h"
 inline float relief(int m, V3 p, V3 g, u32 o = 0, float seen = .01f) {
   float u, v; if (isWall(m)) { flatOn(p, g, u, v); const int k = surfaceOf(m, o); return bumps(FACES[k], k, cutOf(m, o), p, u, v, seen); } if (m == GRANITE) { flatOn(p, g, u, v); const int k = owns(m, o) ? surfaceOf(m, o) : 0; if (k) return bumps(FACES[k], k, cutOf(m, o), p, u, v, seen); }
   switch (m) {
     case GRANITE: { flatOn(p, g, u, v); float t, e = grout(u, v, 1.5f, .75f, &t, 5); return .014f*smooth(.003f, .018f, e)+.003f*noise(p*11.f); }
-    case PAVING: { float t, e = grout(p.x, p.z, .92f, .46f, &t, 9); return .012f*smooth(.003f, .022f, e)+.004f*t+.005f*fbm(p*2.2f, 3); }
-    case ASPHALT: case PAINT: return .012f*fbm(p*1.3f, 4)+.006f*noise(p*13.f);
-    case STEEL: return .004f*noise(p*2.f);
+    case PAVING: case ASPHALT: case PAINT: return groundRelief(m, p, seen);
+    case ENAMEL: case CLOTH: case RUBBER: case CHROME: return thingRelief(m, p, o, seen);
+    case STEEL: return .004f*noise(p*2.f)+.010f*noise(p*.8f+V3(5.f));
     case COPPERY: return .010f*fbm(p*2.f, 3);
     case LEAF: return .06f*noise(p*9.f);
   } return 0;
 }
+// Painted or galvanised steel: plates with seams between them, each a little askew, chalked and scratched paint, rust that runs, dust on what lies flat.
+inline V3 steelTone(Skin& s, V3 p, V3 g, float seen) {
+  float u, v; flatOn(p, g, u, v); const bool upright = fabsf(g.y) < .75f; const bool painted = s.a < .10f; V3 askew(0, 0, 0);
+  if (painted) { s.a = s.a*1.7f+.030f; s.hue = s.hue*V3(1.03f, 1, .96f); }
+  const float pw = painted ? 1.75f : 1.2f, ph = painted ? 1.38f : 2.05f; const int i = (int)floorf(u/pw), j = (int)floorf(v/ph); const float a = u-i*pw, b = v-j*ph, e = min(min(a, pw-a), min(b, ph-b));
+  const float there = smooth(1.2f, 3.5f, pw/max(seen, 1e-4f)), line = max(.009f, seen*.40f), h = hash1(i, j, 61);
+  s.a *= 1+.55f*(h-.5f)*there; if (h > .92f) s.a *= 1+.45f*there;      // one plate painted over
+  s.a *= 1-.55f*there*smooth(line*1.5f, line*.5f, e);
+  s.a *= 1+.55f*there*smooth(line*2.f, line*.3f, fabsf(b-(ph-2.6f*line)));      // the lit lip under each seam
+  askew = V3(hash1(i, j, 62)-.5f, hash1(i, j, 63)-.5f, hash1(i, j, 64)-.5f)*(.07f*there);
+  s.a *= 1+.28f*noise(p*.23f+V3(13.f))+.17f*noise(p*.9f)*smooth(.6f, .2f, seen);
+  if (!painted && seen < .12f) s.a *= 1+.22f*noise(p*3.7f)*smooth(.12f, .04f, seen);
+  // bolt heads in rows along the seams; pale runs of dirt washed down from each of them
+  { const float bu = a-.21f*floorf(a/.21f)-.105f, bv = min(fabsf(b-.09f), fabsf(ph-b-.09f)), r = max(.022f, seen*.5f); s.a *= 1+.9f*smooth(r, r*.4f, sqrtf(bu*bu+bv*bv))*smooth(.07f, .025f, seen); }
+  if (upright) { s.a *= 1+.45f*noise(V3(p.x*2.7f, p.y*.14f, p.z*2.7f))*smooth(.35f, .1f, seen); s.a *= 1+.9f*smooth(.15f, .7f, noise(V3(u*5.f, v*.45f, (float)j)))*smooth(.9f, 0, ph-b)*smooth(.2f, .06f, seen); if (seen < .05f) s.a *= 1+1.1f*smooth(.52f, .80f, noise(V3(u*31.f, v*4.f+u*9.f, 0)))*smooth(.05f, .012f, seen);
+    float rust = smooth(.22f, .62f, noise(V3(p.x*.55f, p.y*.33f, p.z*.55f)+V3(41.f))); if (rust > 0) rust *= smooth(-.15f, .5f, noise(V3(p.x*4.f, p.y*.3f, p.z*4.f)))*smooth(ph*.95f, .05f, ph-b);
+    if (rust > 0) { s.hue = s.hue*V3(1+.85f*rust, 1-.06f*rust, 1-.42f*rust); s.a *= 1+.25f*rust; }
+    s.a *= 1-.30f*smooth(6.f, .2f, p.y); }
+  else if (g.y > 0) { const float dust = clampf(.55f+.6f*noise(p*1.4f), 0, 1); s.a = mixf(s.a, .17f, .65f*dust); s.hue = s.hue*V3(1+.14f*dust, 1, 1-.16f*dust); }
+  s.a = clampf(s.a, .02f, .75f); s.hue = s.hue/max(lum(s.hue), .1f); return askew; }
 inline float cracks(V3 p, float scale, int seed) { V3 q = p*scale+V3(noise(p*scale*1.7f), noise(p*scale*1.7f+V3(9.f)), noise(p*scale*1.7f+V3(23.f)))*.55f; return cells(q, seed)/scale; }
 inline Skin skin(int m, V3 p, V3 g, V3 n, u32 o, bool fine, float seen = .01f, float under = 0) {      // seen: how wide a point of the picture is there; under: whether something juts out above
   Skin s; s.n = n; V3 own = colourOf(m, o); s.a = lum(own); s.hue = own/s.a; static const bool plain = getenv("PLAIN") != nullptr; if (plain || !fine) return s; float u, v, t;
   V3 askew; if (const int k = isWall(m) || (m == GRANITE && owns(m, o)) ? surfaceOf(m, o) : 0) {
     const Face& f = FACES[k]; flatOn(p, g, u, v); const Joint j = jointAt(f, cutOf(m, o), u, v); const bool upright = fabsf(g.y) < .75f;
-    if (f.h > 0) { const float far_ = smooth(1.1f, 3.f, j.dh/max(seen, 1e-4f)), line = max(f.joint, seen*.42f); s.a *= 1-f.dark*far_*(1-smooth(line*.55f, line*1.45f, j.e)); s.a *= 1+f.tone*(.7f*(j.t-.5f)*(.35f+.65f*far_)+.55f*(j.t2-.5f)); s.hue = s.hue*V3(1+f.warm*(j.t-.5f), 1, 1-f.warm*(j.t-.5f)); askew = V3(hash1((int)(j.t*9999), 1)-.5f, hash1((int)(j.t*9999), 2)-.5f, hash1((int)(j.t*9999), 3)-.5f)*(2*f.tilt*far_);
+    if (f.h > 0) { const float far_ = smooth(1.1f, 3.f, j.dh/max(seen, 1e-4f)), line = max(f.joint, seen*.42f); s.a *= 1-f.dark*(1+.6f*noise(p*.55f+V3(11.f)))*far_*(1-smooth(line*.55f, line*1.45f, j.e)); { const float course = smooth(.9f, 2.2f, j.dh/max(seen, 1e-4f)); s.a *= 1+f.tone*.55f*(hash1((int)floorf((v-cutOf(m, o).v)/j.dh), 7)-.5f)*course; if (j.t2 > .5f && j.t > .955f) s.a *= 1+.34f*course; } s.a *= 1+f.tone*(.7f*(j.t-.5f)*(.35f+.65f*far_)+.55f*(j.t2-.5f)); s.hue = s.hue*V3(1+f.warm*(j.t-.5f), 1, 1-f.warm*(j.t-.5f)); askew = V3(hash1((int)(j.t*9999), 1)-.5f, hash1((int)(j.t*9999), 2)-.5f, hash1((int)(j.t*9999), 3)-.5f)*(2*f.tilt*far_);
       if ((k == REDBRICK || k == OLDBRICK) && j.t > .93f) s.a *= 1-.35f*far_; }      // here and there one burnt too long
     if (k == STRIPED) { float q = u/1.3f; s.a *= 1-.26f*smooth(.30f, .27f, fabsf(q-floorf(q)-.5f)); }      // stripes of darker brick that make the flat wall look folded
     if (k == CARVED) s.a *= .50f+.62f*carving(u, v);
     if (f.speck > 0) { const float near_ = smooth(.09f, .015f, seen); s.a *= 1+f.speck*(near_*1.1f*noise(p*42.f)+.55f*noise(p*9.f)+.30f*noise(p*3.1f)); }
     if (f.bands > 0) s.a *= 1+f.bands*(.8f*noise(V3(p.x*.5f, p.y*7.f, p.z*.5f))+.5f*noise(V3(p.x*.9f, p.y*19.f, p.z*.9f))*smooth(.08f, .02f, seen));
     if (upright && f.streak > 0) { s.a *= 1-f.streak*smooth(-.02f, .42f, fbm(V3(p.x*1.5f, p.y*.10f, p.z*1.5f), 4)); s.a *= 1-f.streak*.45f*smooth(.05f, .45f, fbm(p*.22f, 3)); if (m != GRANITE) s.a *= 1-f.streak*.5f*smooth(9.f, 0.f, p.y); }      // rain; the breath of the street
-    if (under > 0) s.a *= 1-f.soot*under*(.62f+.75f*max(0.f, noise(V3(p.x*2.6f, p.y*.35f, p.z*2.6f))+.25f));
+    if (under > 0) s.a *= 1-min(.8f, f.soot*1.45f+.14f)*under*(.62f+.75f*max(0.f, noise(V3(p.x*2.6f, p.y*.35f, p.z*2.6f))+.25f));
+    { V3 tint; s.a *= weathered(cutOf(m, o), p, u, v, seen, upright, tint); s.hue = s.hue*tint; }
     if (k == PRECAST && noise(p*.21f+V3(4.f)) > .10f) s.a *= mixf(.74f, 1, smooth(.003f, .022f+seen*.3f, cracks(p, .33f, 5)));
-    const float e = max(k == CARVED ? .012f : .008f, seen*.35f), h = relief(m, p, g, o, seen); V3 grad(relief(m, p+V3(e,0,0), g, o, seen)-h, relief(m, p+V3(0,e,0), g, o, seen)-h, relief(m, p+V3(0,0,e), g, o, seen)-h); grad = grad/e; grad = grad-n*dot(grad, n); s.n = unit(n-grad*.9f+askew); s.a = clampf(s.a, .008f, .92f); return s; }
+    const float e = max(k == CARVED ? .012f : .008f, seen*.35f), h = relief(m, p, g, o, seen); V3 grad(relief(m, p+V3(e,0,0), g, o, seen)-h, relief(m, p+V3(0,e,0), g, o, seen)-h, relief(m, p+V3(0,0,e), g, o, seen)-h); grad = grad/e; grad = grad-n*dot(grad, n); s.n = unit(n-grad*.9f+askew); s.a = clampf(s.a, .02f, .75f); s.hue = s.hue/max(lum(s.hue), .1f); return s; }
   if (m == GRANITE) { flatOn(p, g, u, v); float e = grout(u, v, 1.5f, .75f, &t, 5); s.a *= (.74f+.26f*smooth(.003f, .018f, e))*(.92f+.14f*t); }
-  if (m == PAVING) { float e = grout(p.x, p.z, .92f, .46f, &t, 9); float band = hash1((int)floorf(p.x/3.7f+p.z*.02f), 4); s.a *= (.70f+.30f*smooth(.003f, .020f, e))*(.84f+.26f*t)*(.86f+.24f*band)*(1-.22f*smooth(.05f, .45f, fbm(p*.45f, 4))); }
-  if (m == ASPHALT || m == PAINT) { float w = fbm(p*.32f, 4); s.a *= 1-.25f*smooth(.0f, .5f, w); s.a *= mixf(.66f, 1, smooth(.004f, .030f, cracks(p, .22f, 11))); if (m == PAINT) s.a *= mixf(.62f, 1, smooth(-.22f, .05f, fbm(p*3.1f, 3))); float r = fmodf(fabsf(p.x)+100, 3.1f)-1.55f; s.a *= 1-.10f*exp(-sq(fabsf(r)-.75f)*9); }
+  if (m == PAVING || m == ASPHALT || m == PAINT) groundTone(s, m, p, seen);
+  if (m == ENAMEL || m == CLOTH || m == RUBBER || m == CHROME) thingTone(s, m, p, g, o, seen);
   if (m == COPPERY) s.a *= 1-.30f*smooth(-.1f, .45f, fbm(V3(p.x*1.7f, p.y*.5f, p.z*1.7f), 4));
-  if (m == STEEL) s.a *= .92f+.16f*noise(p*.7f);
-  const float e = .016f; float h = relief(m, p, g); V3 grad(relief(m, p+V3(e,0,0), g)-h, relief(m, p+V3(0,e,0), g)-h, relief(m, p+V3(0,0,e), g)-h); grad = grad/e; grad = grad-n*dot(grad, n); s.n = unit(n-grad*.8f); return s;
+  V3 plate(0, 0, 0); if (m == STEEL) plate = steelTone(s, p, g, seen);
+  const float e = .016f; float h = relief(m, p, g, o, seen); V3 grad(relief(m, p+V3(e,0,0), g, o, seen)-h, relief(m, p+V3(0,e,0), g, o, seen)-h, relief(m, p+V3(0,0,e), g, o, seen)-h); grad = grad/e; grad = grad-n*dot(grad, n); s.n = unit(n-grad*.8f+plate); return s;
 }
 
 // ---- the camera: shifted instead of tilted where it can be. u and v of the picture are sideways and upwards for one metre ahead.
@@ -95,52 +119,7 @@ struct Pixel { float c[2][SHINES], s[2][SHINES]; V3 n, hue; float a, gone, air; 
   void mirror(u32 id, float w, float u, float v) { for (int i = 0; i < ins; i++) if (in[i].id == id) { in[i].w += w; in[i].u += u*w; in[i].v += v*w; return; } if (ins < 5) in[ins++] = { id, w, u*w, v*w }; } };
 inline V3 softNormal(const Hit& h, V3 g) { const u32* t = &world.t[h.tri*3]; if (world.n[t[0]*2] == 32767) return g; return unit(openNormal(&world.n[t[0]*2])*(1-h.u-h.v)+openNormal(&world.n[t[1]*2])*h.u+openNormal(&world.n[t[2]*2])*h.v); }
 // A shop behind its window: figures and tables with goods right behind the glass, shelves full of things at the back, spots in the ceiling.
-inline V3 goods(float n, float m) { const V3 all[] = { {.92f,.90f,.86f}, {.85f,.12f,.10f}, {.95f,.70f,.12f}, {.12f,.35f,.78f}, {.10f,.55f,.38f}, {.16f,.16f,.18f}, {.90f,.45f,.55f}, {.62f,.42f,.24f} }; return all[(int)(n*8)&7]*(.55f+.45f*m); }
-// What lies and hangs in a shop, all of it soft: nothing here has a hard corner. Things that belong together are of one family of colours.
-inline float softBox(float x, float y, float w, float h, float r) { float a = fabsf(x)-w+r, b = fabsf(y)-h+r; return sqrtf(sq(max(a, 0.f))+sq(max(b, 0.f)))+min(max(a, b), 0.f)-r; }
-inline V3 family(V3 base, int k, int s) { const float v = hash1(k, s, 91), g = lum(base), m = .55f+.75f*hash1(k, s, 92); return mix(base, V3(g, g*.97f, g*.92f)*1.15f, v < .45f ? .85f : .30f)*m; }
-// Shirts and jumpers in piles: every one a cushion with round edges, a little out of line.
-inline bool folded(float x, float y, float wide, int most, int seed, V3 base, V3& out) { const float n = floorf(x/wide), u = x-(n+.5f)*wide, thick = .052f; const int l = (int)floorf(y/thick), layers = 1+(int)(hash1((int)n, seed, 3)*most); if (y < 0 || l >= layers) return false; const float v = y-(l+.5f)*thick, d = softBox(u-.010f*(hash1(l, (int)n, seed)-.5f), v, wide*.43f, thick*.49f, thick*.47f); if (d > 0) return false; out = family(base, (int)n*7+l/2, seed)*(.62f+.48f*smooth(-thick*.5f, thick*.4f, v))*(1-.22f*sq(u/(wide*.43f))); return true; }
-inline V3 ware(float x, float y, float one, int bay, int o) {
-  const float side = .5f+.5f*smooth(.93f, .80f, fabsf(x)); const V3 wall = V3(.90f,.86f,.80f)*(.46f*side), base = goods(hash1(bay, o, 21), hash1(bay, o, 22)); if (y > 2.75f) return wall*1.3f;
-  if (one < .56f) {      // clothes on two rails
-    for (int tier = 0; tier < 2; tier++) { const float rail = tier ? 2.18f : 1.12f; if (fabsf(y-rail) < .011f && fabsf(x) < .86f) return V3(.62f,.60f,.56f); const float each = .088f, n = floorf(x/each), u = x/each-n-.5f; if (fabsf(x) > .82f) continue; const int id = (int)n+40; if (hash1(id/5, bay, 31+tier) < .16f) continue; const float drop = rail-y, lowest = .62f+.24f*hash1(id/4, bay, 33+tier)+.02f*hash1(id, bay, 34); if (drop > .02f && drop < .07f && fabsf(u) < .07f) return V3(.5f,.48f,.45f); if (drop > .062f+.030f*u*u*4 && drop < lowest-.012f*u*u*4) return family(base, id/4+tier*9, bay+o)*(.52f+.50f*cosf(u*2.7f))*(1-.25f*drop)*(1+.10f*sinf(drop*21+id)*smooth(.1f, .5f, drop)); }
-    return wall*(1-.35f*smooth(.3f, 0, y)); }
-  const float pitch = .455f, row = floorf(y/pitch), h = y-row*pitch; if (h < .028f) return V3(.80f,.74f,.64f)*.95f; const float shade = 1-.38f*smooth(.30f, pitch, h), kind = hash1((int)row, bay, o+41), up = h-.028f; V3 w; const int seed = bay*13+(int)row*5+o;
-  if (fabsf(x) < .90f) { if (kind < .42f) { if (folded(x+1.8f, up, .30f, 5, seed, base, w)) return w*(.7f+.3f*shade); }
-    else if (kind < .62f) { const float each = .125f, n = floorf(x/each), u = x-(n+.5f)*each, tall = .20f+.09f*hash1((int)n/3, seed, 5), r = up < tall*.62f ? .040f : mixf(.040f, .014f, smooth(tall*.62f, tall*.80f, up)); if (up < tall && fabsf(u) < r*min(1.f, sqrtf((tall-up)/.012f))) return family(base, (int)n/3, seed)*(.45f+.75f*sqrtf(max(0.f, 1-sq(u/r))))+V3(.35f,.35f,.35f)*expf(-sq((u/r+.45f)/.12f)); }      // bottles, with a light on each
-    else if (kind < .82f) { const float each = .36f, n = floorf(x/each), u = x-(n+.5f)*each, body = sqrtf(sq(u/(.135f-.12f*up))+sq((up-.085f)/.095f)); if (up < .19f && (body < 1 || (up < .10f && fabsf(u) < .125f-.05f*sq(up/.10f)))) return family(base, (int)n, seed)*(.55f+.55f*sqrtf(max(0.f, 1-sq(u/.15f)))); const float grip = fabsf(sqrtf(sq(u/.062f)+sq((up-.17f)/.105f))-1); if (up > .15f && grip < .11f) return family(base, (int)n, seed)*.55f; }      // bags
-    else { const float each = .30f, n = floorf(x/each), u = x-(n+.5f)*each; if (up < .022f && fabsf(u) < .132f) return family(base, (int)n, seed)*.75f; if (up < .13f && sq(u/.085f)+sq(up/.13f) < 1) return family(base, (int)n, seed)*(.50f+.60f*sqrtf(max(0.f, 1-sq(u/.085f)))); } }      // hats
-  return wall*shade; }
-inline V3 shop(float s, float y, float ds, float dy, float dn, const Room& r, u32 o) {
-  const V3 warm(1.f,.90f,.76f); const float lit = r.lit*1.25f;
-  for (int k = 0; k < 2; k++) { float deep = k ? 2.3f : .95f, t = deep/dn, qs = s+ds*t+k*.77f, qy = y+dy*t, c = floorf(qs/1.55f), x = (qs/1.55f-c-.5f)*1.55f, one = hash1((int)c, (int)o, 31+k), two = hash1((int)c, (int)o, 47+k); if (qy < 0 || qy > 2.4f) continue; float up = clampf(qy/2.3f, 0, 1); V3 tint = goods(hash1((int)c, k, 5+(int)o), two)*warm*lit*(.35f+.75f*up);
-    if (one < .34f) {      // a figure on a plinth
-      float h = qy-.22f; if (qy < .22f && fabsf(x) < .34f) return V3(.80f,.78f,.74f)*lit*.55f; // smooth from head to foot, one arm a little bent
-      const float X = x-.02f*sinf(two*40), sx = fabsf(X); auto limb = [&](float ax, float ay, float bx, float by, float ra, float rb, float px) { float dx = bx-ax, dy2 = by-ay, u = clampf(((px-ax)*dx+(h-ay)*dy2)/(dx*dx+dy2*dy2), 0, 1); return sqrtf(sq(px-ax-dx*u)+sq(h-ay-dy2*u))-mixf(ra, rb, u); };
-      const float bend_ = X > 0 ? .10f*two : 0, legs = limb(.080f, .86f, .100f, .06f, .088f, .046f, sx), trunk = smin(smin(limb(0, 1.20f, .085f, 1.36f, .115f, .085f, sx), limb(0, 1.04f, 0, 1.20f, .108f, .120f, sx), .08f), limb(0, .90f, .045f, .88f, .110f, .110f, sx), .07f), arm = min(limb(.185f, 1.37f, .235f-.02f*bend_, 1.10f, .048f, .038f, sx), limb(.235f-.02f*bend_, 1.10f, .225f-bend_*1.6f, .86f+bend_*1.1f, .038f, .028f, sx)), coat = min(smin(trunk, limb(.05f, 1.43f, .185f, 1.38f, .045f, .050f, sx), .06f), arm), head = sqrtf(sq(X/.082f)+sq((h-1.66f)/.115f))-1, neck = limb(0, 1.40f, 0, 1.60f, .045f, .040f, sx);
-      const float round_ = .55f+.55f*smooth(0, -.075f, coat), leg_ = .55f+.5f*smooth(0, -.05f, legs); if (h > -.02f) { if (coat < 0) return tint*round_; if (legs < 0) return family(goods(two, .5f), (int)c, k)*warm*lit*(.3f+.6f*up)*leg_; if (head < 0 || neck < 0) return V3(.86f,.82f,.76f)*lit*(.62f+.30f*smooth(.1f, -.5f, head)); }
-    } else if (one < .62f) {      // a table with folded things on it
-      if (qy < .78f && qy > .73f && fabsf(x) < .64f) return V3(.80f,.70f,.56f)*lit*.8f; if (qy < .73f && fabsf(fabsf(x)-.55f+.05f*(.73f-qy)) < .022f) return V3(.4f,.35f,.3f)*lit*.4f;
-      if (qy >= .78f && fabsf(x) < .60f) { V3 w; if (folded(x+.60f, qy-.78f, .30f, 2+(int)(3.9f*two), (int)c*5+(int)o+k, tint, w)) return w; }
-    } }
-  const float deep = 5.6f, tb = deep/dn, tc = dy > 1e-4f ? (r.high-.2f-y)/dy : dy < -1e-4f ? -y/dy : 1e9f, t = max(0.f, min(tb, tc)), qs = s+ds*t, qy = y+dy*t, qn = dn*t, fall = 1/(1+.022f*qn*qn);
-  if (t == tc && dy > 0) { float a = fract(qs/1.25f)-.5f, b = fract(qn/1.4f)-.5f, d = sqrtf(a*a*1.56f+b*b*1.96f); return warm*lit*((d < .11f ? 3.2f : .42f+.25f*expf(-d*5))*fall); }
-  if (t == tc) return V3(.62f,.52f,.42f)*lit*(.52f*fall);
-  float bay = floorf(qs/1.9f), x = fract(qs/1.9f), one = hash1((int)bay, (int)o, 61); if (x < .035f || x > .965f) return warm*lit*(.34f*fall); if (one < .22f && qy > .4f && qy < 2.7f) return goods(hash1((int)bay, 8, (int)o), .9f)*warm*lit*(1.05f*fall);
-  return ware((x-.5f)*1.9f, qy, one, (int)bay, (int)o)*warm*lit*fall;
-}
-// A look through a window: a room with a lit ceiling, a back wall with things before it, a floor; a blind may hang in it.
-inline V3 inside(V3 p, V3 d, V3 g, u32 o) {
-  const Room& r = room[o]; if (r.lit <= 0) return V3(); V3 ax = unit(cross(V3(0,1,0), g)); float s = dot(p, ax), y = p.y-r.floor, ds = dot(d, ax), dn = max(.05f, -dot(d, g)); float up = y/max(.1f, r.high); const V3 white = hash1(o, 71) < .5f ? V3(1.f,.93f,.82f) : V3(.96f,1.f,1.02f);
-  if (r.floor < 1.3f && r.high > 2.8f && r.lit > .2f) return shop(s, y, ds, d.y, dn, r, o);
-  if (up > 1-r.blind) { float f = fract(p.y/.05f); return white*(r.lit*(.40f+.16f*f)*(.9f+.1f*hash1((int)floorf(s*2), o))); }
-  const float deep = 5.5f, wide = 4.8f; float tb = deep/dn, tc = d.y > 1e-4f ? (r.high-.25f-y)/d.y : d.y < -1e-4f ? -y/d.y : 1e9f; float cell = floorf(s/wide), ls = s-cell*wide; float tw = ds > 1e-4f ? (wide-ls)/ds : ds < -1e-4f ? -ls/ds : 1e9f; float t = max(0.f, min(tb, min(tc, tw))); float qs = ls+ds*t, qy = y+d.y*t, qn = dn*t; float fall = 1/(1+.03f*qn*qn);
-  if (t == tc && d.y > 0) { float a = fract(qs/1.6f), b = fract(qn/1.8f); return white*(r.lit*((a > .2f && a < .8f && b > .35f && b < .62f) ? 1.75f : .56f)*fall); }
-  if (t == tc) return white*(r.lit*.24f*fall); if (t == tw) return white*(r.lit*(.44f+.1f*qy/r.high)*fall);
-  // the back wall of a room: a cupboard, a picture or a plant, somebody's lamp
-  { const float kind = hash1((int)cell, (int)o, 81), px = qs-1.2f-1.8f*hash1((int)cell, (int)o, 82); float tone = .50f+.10f*smooth(1.0f, 2.6f, qy); if (qy < .86f) tone = .24f+.05f*sinf(qs*3.1f+cell); if (kind < .35f) { float d = softBox(px, qy-1.65f, .52f, .36f, .03f); if (d < 0) tone = d > -.035f ? .22f : .34f+.22f*noise(V3(px*3.1f, qy*3.7f, cell)); } else if (kind < .62f) { float leaf = len(V3(px/.42f, (qy-1.42f)/.55f, 0))+.34f*noise(V3(px*8, qy*8, cell)); if (qy > .80f && leaf < .8f) tone = .17f+.12f*(1-leaf); } else if (kind < .80f) { tone += .55f*expf(-(sq(px/.34f)+sq((qy-1.30f)/.40f))); if (softBox(px, qy-1.28f, .15f+.05f*(1.40f-qy), .11f, .05f) < 0) tone = 1.25f; } return white*(r.lit*tone*fall); }
-}
+#include "m_glass.h"
 // Where on its board a look lands: from the left edge to the right one, from the lower edge to the upper one.
 inline void onBoard(const Board& b, V3 p, float& u, float& v) { V3 q = p-b.o; if (b.round) { u = (atan2f(q.x, q.z)-b.a0)/(b.a1-b.a0); v = q.y/b.v.y; } else { u = dot(q, b.u)/dot(b.u, b.u); v = dot(q, b.v)/dot(b.v, b.v); } u = clampf(u, 0, 1); v = clampf(v, 0, 1); }
 // Light that comes straight from the sun and from the boards and lamps of every group.
@@ -156,8 +135,6 @@ struct Spot { Hit h; V3 p, g, n; int m; u32 ob; bool back; };
 inline bool meet(V3 o, V3 d, Spot& s) { if (!nearest(o, d, s.h)) return false; const u32* t = &world.t[s.h.tri*3]; V3 a = world.p[t[0]]; s.g = unit(cross(world.p[t[1]]-a, world.p[t[2]]-a)); s.m = world.mat[s.h.tri]; s.ob = world.obj[s.h.tri]; s.p = o+d*s.h.t; s.back = dot(s.g, d) > 0; s.n = softNormal(s.h, s.g); if (s.back) s.g = -s.g; if (dot(s.n, s.g) < 0) s.n = -s.n; if (dot(s.n, d) > -.02f) s.n = unit(s.n-d*(dot(s.n, d)+.02f)); if (s.m == LED && s.back) s.m = STEEL; return true; }
 // A pane is never quite flat, and no two hang quite the same way.
 // The large flat panes of the shops are the straightest: letters of neon stay letters in them.
-inline V3 waved(V3 n, V3 p, u32 ob) { const float k = .22f+.78f*min(1.f, max(0.f, (p.y-7)/5)); return unit(n+V3(noise(p*.9f+V3(ob*.71f)), noise(p*.9f+V3(ob*.37f+7)), noise(p*.9f+V3(ob*.53f+13)))*(.0075f*k)+V3(noise(p*2.3f+V3(ob*.29f)), noise(p*V3(2.3f,1.1f,2.3f)+V3(ob*.17f+5)), noise(p*2.3f+V3(ob*.41f+11)))*(.0060f*k)+V3(hash1(ob, 1)-.5f, hash1(ob, 2)-.5f, hash1(ob, 3)-.5f)*.011f); }
-inline float glassShine(float c) { return min(.94f, .115f+.885f*powf(1-c, 4.6f)); }
 // A way of light after the first point: `mirrored` says that it came over something smooth, so boards are seen and not only felt.
 inline void walk(V3 o, V3 d, Rng& r, float through, int k, bool mirrored, float* c) {
   for (; k <= bounces; k++) { Spot s; if (!meet(o, d, s)) { c[SKY] += through*skyLight(d); return; }
@@ -167,7 +144,6 @@ inline void walk(V3 o, V3 d, Rng& r, float through, int k, bool mirrored, float*
     Skin q = skin(s.m, s.p, s.g, s.n, s.ob, false); through *= q.a; V3 from = s.p+s.g*.004f; mirrored = false; shone(from, s.p, s.g, q.n, through, 2, r, c); if (k == bounces) return;
     d = around(q.n, r(), r()); if (dot(d, s.g) <= 0) return; o = from; }
 }
-inline float wetness(V3 p, int m) { return smooth(-.07f, .15f, fbm(V3(p.x*.23f, 0, p.z*.16f), 4)+(m == ASPHALT ? .07f : m == PAINT ? .05f : -.03f)); }
 inline bool isGround(int m, V3 g) { return (m == ASPHALT || m == PAVING || m == PAINT) && g.y > .9f; }
 inline void trace(V3 o, V3 d, Rng& r, Pixel& out, int half) {
   Spot s; if (!meet(o, d, s)) { out.gone += 1; out.air += 1; return; } float* c = out.c[half]; out.n += s.n; out.air += 1-expf(-dot(s.p-cam.at, cam.f)/520.f); V3 from = s.p+s.g*.004f;
@@ -176,7 +152,7 @@ inline void trace(V3 o, V3 d, Rng& r, Pixel& out, int half) {
   if (s.m == GLASS) { float f = glassShine(max(0.f, -dot(d, s.n))); V3 w = waved(s.n, s.p, s.ob), q = unit(d-w*(2*dot(d, w))); if (dot(q, s.g) <= .001f) q = unit(q+s.g*(.002f-dot(q, s.g))); out.hue += V3(.93f,1.02f,1.04f)*.06f; Spot m; 
     if (!meet(from, q, m)) out.s[half][SKY] += f*skyLight(q); else if (m.m == LED) { float u, v; onBoard(boards[m.ob-BOARD0], m.p, u, v); out.mirror(m.ob-BOARD0+1, f, u, v); } else walk(from, q, r, f, 1, true, out.s[half]);
     V3 in = inside(s.p, d, s.g, s.ob)*(1-f); out.c[0][ROOMS] += lum(in); out.hue += in*.5f; return; }
-  const float seen = dot(s.p-o, cam.f)/max(cam.k, 1.f); float under = 0; if (isWall(s.m) || s.m == GRANITE) { if (fabsf(s.g.y) < .75f && blocked(from, unit(V3(0,1,0)+s.g*.30f), .10f+1.7f*r()*r())) under = 1; }      // the shorter the way up to a ledge, the more dirt
+  const float seen = dot(s.p-o, cam.f)/max(cam.k, 1.f); float under = 0; if (isWall(s.m) || s.m == GRANITE || s.m == STEEL) { if (fabsf(s.g.y) < .75f && blocked(from, unit(V3(0,1,0)+s.g*.30f), .10f+1.7f*r()*r())) under = 1; }      // the shorter the way up to a ledge, the more dirt
   Skin q = skin(s.m, s.p, s.g, s.n, s.ob, true, max(.004f, fabsf(seen)), under); if (dot(q.n, d) > -.02f) q.n = unit(q.n-d*(dot(q.n, d)+.02f));
   if (isGround(s.m, s.g)) { float w = wetness(s.p, s.m); out.c[0][WET] += mixf(.26f, 1.f, w); q.a *= mixf(.94f, .72f, w); }      // water makes it darker
   Stuff u = stuff[s.m]; if (isWall(s.m) || (s.m == GRANITE && owns(s.m, s.ob))) { const Face& f = FACES[surfaceOf(s.m, s.ob)]; u.shine = f.shine; u.rough = f.blur; } if (u.shine > 0) { float f = fresnel(max(0.f, -dot(d, q.n)), u.shine)*(u.rough > .12f ? .7f : 1.f); V3 w = lobe(d, u.rough < .05f ? s.n : q.n, u.rough, r); if (dot(w, s.g) > .001f) walk(from, w, r, f, 1, true, out.s[half]); }

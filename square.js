@@ -27,14 +27,14 @@ const length = v => Math.hypot(...v), clamp = (x, a=0, b=1) => Math.max(a, Math.
 // `lamps` how much light the boards throw, `rooms` how bright the offices are, `wet` how wet the street is, `cloud` how much of the sky they cover
 // and how bright they are, `bloom` and `rays` how much the light spreads.
 const TIMES = {
-  dark:     { sky:[.030,.037,.058], sun:[0,0,0], above:[.009,.012,.024], low:[.052,.046,.054], air:[.040,.038,.046, 600], lamps:6.48, rooms:.55, wet:1.81, cloud:[.60,.060], bloom:.16, rays:.95 },
-  crimson:  { sky:[.060,.026,.034], sun:[0,0,0], above:[.018,.005,.010], low:[.110,.030,.030], air:[.075,.024,.028, 560], lamps:6.21, rooms:.55, wet:1.81, cloud:[.65,.070], bloom:.17, rays:1.0 },
-  malachite:{ sky:[.022,.048,.044], sun:[0,0,0], above:[.004,.013,.014], low:[.026,.062,.052], air:[.024,.058,.050, 300], lamps:6.21, rooms:.55, wet:1.81, cloud:[.70,.060], bloom:.20, rays:1.3 },
-  lapis:    { sky:[.120,.185,.360], sun:[0,0,0], above:[.022,.052,.170], low:[.200,.250,.400], air:[.090,.130,.240, 720], lamps:5.94, rooms:.60, wet:1.67, cloud:[.46,.10], bloom:.15, rays:.8 },
-  umber:    { sky:[.070,.046,.028], sun:[0,0,0], above:[.016,.011,.010], low:[.115,.066,.032], air:[.085,.052,.028, 480], lamps:6.21, rooms:.70, wet:1.59, cloud:[.60,.070], bloom:.17, rays:1.0 },
-  light:    { sky:[1.36,1.56,1.90], sun:[6.0,5.5,4.7], above:[.055,.150,.420], low:[.40,.52,.68], air:[.42,.52,.66, 1050], lamps:.9, rooms:.20, wet:.62, cloud:[.46,.95], bloom:.060, rays:.50 },
-  sandstone:{ sky:[1.02,.86,.82], sun:[7.4,4.3,1.9], above:[.10,.14,.25], low:[.95,.50,.22], air:[.70,.40,.21, 700], lamps:1.5, rooms:.40, wet:.75, cloud:[.55,.80], bloom:.085, rays:.85 },
-  rose:     { sky:[.72,.58,.78], sun:[4.6,2.7,2.7], above:[.13,.13,.27], low:[.74,.39,.42], air:[.52,.32,.38, 560], lamps:1.9, rooms:.45, wet:.85, cloud:[.62,.66], bloom:.095, rays:.75 },
+  dark:     { sky:[.030,.037,.058], sun:[0,0,0], above:[.009,.012,.024], low:[.052,.046,.054], air:[.040,.038,.046, 600], lamps:6.48, rooms:1.16, wet:1.81, cloud:[.60,.060], bloom:.16, rays:.95 },
+  crimson:  { sky:[.060,.026,.034], sun:[0,0,0], above:[.018,.005,.010], low:[.110,.030,.030], air:[.075,.024,.028, 560], lamps:6.21, rooms:1.16, wet:1.81, cloud:[.65,.070], bloom:.17, rays:1.0 },
+  malachite:{ sky:[.022,.048,.044], sun:[0,0,0], above:[.004,.013,.014], low:[.026,.062,.052], air:[.024,.058,.050, 300], lamps:6.21, rooms:1.16, wet:1.81, cloud:[.70,.060], bloom:.20, rays:1.3 },
+  lapis:    { sky:[.120,.185,.360], sun:[0,0,0], above:[.022,.052,.170], low:[.200,.250,.400], air:[.090,.130,.240, 720], lamps:5.94, rooms:1.26, wet:1.67, cloud:[.46,.10], bloom:.15, rays:.8 },
+  umber:    { sky:[.070,.046,.028], sun:[0,0,0], above:[.016,.011,.010], low:[.115,.066,.032], air:[.085,.052,.028, 480], lamps:6.21, rooms:1.47, wet:1.59, cloud:[.60,.070], bloom:.17, rays:1.0 },
+  light:    { sky:[1.36,1.56,1.90], sun:[6.0,5.5,4.7], above:[.055,.150,.420], low:[.40,.52,.68], air:[.42,.52,.66, 1050], lamps:.42, rooms:.52, wet:.62, cloud:[.46,.95], bloom:.060, rays:.24 },
+  sandstone:{ sky:[1.02,.86,.82], sun:[7.4,4.3,1.9], above:[.10,.14,.25], low:[.95,.50,.22], air:[.70,.40,.21, 700], lamps:.85, rooms:1.04, wet:.75, cloud:[.55,.80], bloom:.085, rays:.45 },
+  rose:     { sky:[.72,.58,.78], sun:[4.6,2.7,2.7], above:[.13,.13,.27], low:[.74,.39,.42], air:[.52,.32,.38, 560], lamps:1.15, rooms:1.17, wet:.85, cloud:[.62,.66], bloom:.095, rays:.42 },
 };
 function timeOf(from, to, part) {
   const a = TIMES[from] ?? TIMES.dark, b = TIMES[to] ?? TIMES.dark;
@@ -96,13 +96,14 @@ vec2 pair(vec2 p) { vec2 i=floor(p), f=fract(p); return textureLod(uNoise,(i+f*f
 const VIEW = `
 out vec2 vUv; flat out vec3 vLight[5], vNeon[4];${SEEN}
 // Light that comes from a board has the colours it shows, a little purer, and is never dark.
-vec3 glow(vec2 k, float level) { vec3 c=mix(vec3(.62,.66,.72),seen(k,level,uArt.x),uArt.y); c=max(mix(vec3(dot(c,vec3(.25,.60,.15))),c,1.45),c*.3); return c*clamp(.62/max(max(c.r,max(c.g,c.b)),.02),1.,6.); }
+vec3 glow(vec2 k, float level) { vec3 c=mix(vec3(.62,.66,.72),seen(k,level,uArt.x),uArt.y); c=max(mix(vec3(dot(c,vec3(.25,.60,.15))),c,1.05),c*.3); return c*clamp(.62/max(max(c.r,max(c.g,c.b)),.02),1.,6.); }
 uniform vec3 uGem[4];
 void main() {
   vUv=vec2(gl_VertexID==1?2.:0.,gl_VertexID==2?2.:0.); gl_Position=vec4(vUv*2.-1.,0.,1.);
   vLight[0]=glow(vec2(.5,.5),7.6); vLight[1]=glow(vec2(.22,.40),7.); vLight[2]=glow(vec2(.78,.60),7.); vLight[3]=glow(vec2(.45,.80),6.8); vLight[4]=glow(vec2(.60,.18),6.8);
+  for (int i=0;i<5;i++) vLight[i]=mix(vec3(1.04,1.,.92)*dot(vLight[i],vec3(.25,.60,.15)),vLight[i],.14);      // the houses keep their own colours: of the cover's only a breath, as big screens leave on stone
   // Neon has a colour of the cover, but always a clear one.
-  for (int i=0;i<4;i++) { vec3 c=uGem[i]; float most=max(c.r,max(c.g,c.b)), least=min(c.r,min(c.g,c.b)); c=most-least<.12*most?vec3(1.,.74,.42):(c-least*.72)/max(most-least*.72,1e-3); vNeon[i]=c/max(dot(c,vec3(.25,.60,.15)),.22); }
+  for (int i=0;i<4;i++) { vec3 c=uGem[i]; float most=max(c.r,max(c.g,c.b)), least=min(c.r,min(c.g,c.b)); c=most-least<.12*most?vec3(1.,.74,.42):(c-least*.72)/max(most-least*.72,1e-3); c=mix(c,vec3(1.,.95,.88)*dot(c,vec3(.25,.60,.15)),.12); vNeon[i]=c/max(dot(c,vec3(.25,.60,.15)),.22); }
 }`;
 const LOOK = `
 in vec2 vUv; flat in vec3 vLight[5], vNeon[4]; out vec4 color;${SEEN}${FILM}${HAZARD}
@@ -146,12 +147,15 @@ vec3 shown(int id, vec2 k, vec2 kx, vec2 ky) {
     run*=mix(.42,1.,smoothstep(-.03,.42,away)); float f=fract(uSwing*.5-away*.21); run*=1.+uWave*(1.3*smoothstep(0.,.14,f)*exp(-4.2*max(f-.14,0.))-.36);
     return mix(whole,run,min(away/edge,1.));
   }
-  // Digital: the colours of the cover, out of focus, that drift slowly, and before them a word.
-  float wide=r1.w; vec2 w=.5+(k-.5)*vec2(min(1.,wide),min(1.,1./wide))*.52+.20*vec2(sin(own*37.+uTime*.055),cos(own*53.+uTime*.043)); vec3 wash=mix(uLow*1.6+.02,cloth(vec2(w.x,1.-w.y),5.3),uArt.y);
-  float most=max(wash.r,max(wash.g,wash.b)); vec3 pure=max(mix(vec3(dot(wash,LUM)),wash,1.30),0.)/max(most,.045);
-  vec3 ground=pure*smoothstep(-.10,.62,most)*mix(mix(.30,.20,k.y),mix(.26,.16,k.y),uNight); vec4 a=texelFetch(uSpell,ivec2(id,0),0);
+  // Digital: a part of the cover that drifts slowly, darker than it is, and before it a word.
+  float wide=r1.w; vec2 crop=vec2(min(1.,wide),min(1.,1./wide))*.74, w=.5+(k-.5)*crop+(1.-crop)*.46*vec2(sin(own*37.+uTime*.055),cos(own*53.+uTime*.043)); float level=max(log2(512.*max(max(length(kx*crop),length(ky*crop)),1e-6))-.35,.6); vec3 wash=mix(uLow*1.6+.02,seen(vec2(w.x,1.-w.y),level,uArt.x),uArt.y);      // a part of the cover itself, as large as the screen
+  float most=max(wash.r,max(wash.g,wash.b)); vec3 pure=max(mix(vec3(dot(wash,LUM)),wash,1.02),0.);
+  vec3 ground=pure*mix(mix(.66,.54,k.y),mix(.86,.70,k.y),uNight)+.010; vec4 a=texelFetch(uSpell,ivec2(id,0),0);
   return a.z<-.5?banded(id,k,kx,ky,r4.xy,ground*.6,a):spelled(id,k,kx,ky,r4.xy,ground,own);
 }
+// The rows of lamps a screen is made of. They stand closer than a window can show from here, so the finest spacing that still has four points to a row is taken,
+// and from one spacing to the next it goes over softly. It is as much brighter on the lamps as it is darker between them: the screen as a whole stays as bright as it was.
+float lampRow(float at, float finest) { float n=exp2(floor(finest)); return -mix(cos(6.2831853*at*n),cos(12.5663706*at*n),smoothstep(.45,1.,fract(finest))); }
 vec3 board(int id, vec2 uv) {
   vec4 r0=of(id,0), r1=of(id,1), r2=of(id,2), r4=of(id,4); vec2 k=onBoard(r0,r1,r2,uv), kx=onBoard(r0,r1,r2,uv+vec2(uPixel,0.))-k, ky=onBoard(r0,r1,r2,uv+vec2(0.,uPixel))-k;
   // How the look goes on behind the glass.
@@ -159,7 +163,10 @@ vec3 board(int id, vec2 uv) {
   vec3 c=lamps(shown(id,k,kx,ky));
   if (mod(r0.w,8.)>.5) {
     // Close by one sees that a screen is put together from squares of a metre.
-    vec2 size=r4.xy, m=k*size/.96, px=vec2(length(vec2(kx.x,ky.x)),length(vec2(kx.y,ky.y)))*size/.96, seam=smoothstep(.5-px*1.3,vec2(.5),abs(fract(m)-.5)); c*=1.-max(seam.x,seam.y)*.10*smoothstep(.16,.05,max(px.x,px.y));
+    vec2 size=r4.xy, m=k*size/.96, px=vec2(length(vec2(kx.x,ky.x)),length(vec2(kx.y,ky.y)))*size/.96, seam=smoothstep(.5-px*1.3,vec2(.5),abs(fract(m)-.5)); float close_=smoothstep(.16,.05,max(px.x,px.y)); c*=1.-max(seam.x,seam.y)*.16*close_;
+    // No two of them are equally bright, and by day the sky lies on their black fronts.
+    vec2 cell=floor(m); c*=1.+.075*close_*(texelFetch(uNoise,ivec2(mod(cell+float(id)*17.,256.)),0).r-.5); c+=(uSky*.012+uSun*.0022)*(1.-uNight)*(.8+.4*soft(m*.31+float(id)));
+    vec2 fine=min(-log2(max(px*4.,1e-5)),5.), there=smoothstep(1.,2.2,fine); c*=(1.+.34*there.y*lampRow(m.y,max(fine.y,0.)))*(1.+.17*there.x*lampRow(m.x,max(fine.x,0.)));
   }
   return c;
 }
@@ -191,7 +198,7 @@ void main() {
   vec4 map=texelFetch(uMap,ivec2(vUv*vec2(uGrid.zw)),0), a=textureLod(uStage,vec3(vUv,0.),0.), b=textureLod(uStage,vec3(vUv,1.),0.), k=textureLod(uStage,vec3(vUv,2.),0.), h=textureLod(uStage,vec3(vUv,3.),0.); int id=int(map.g*255.+.5), number=int(map.b*255.+.5); a*=a*uS0; b*=b*uS1;
   vec3 hue=vec3(h.r,max(1.-h.r-h.g,0.),h.g); hue/=max(dot(hue,LUM),.05);
   vec3 c=hue*(uSky*a.r+uSun*a.g+((vLight[0]*a.b+vLight[1]*a.a+vLight[2]*b.r+vLight[3]*b.g)*uPower+vec3(1.,.80,.56)*b.b*1.1+vLight[4]*b.a*2.*uPower)*uLamps);
-  if (number>0&&number<241) c+=mix(vec3(1.,.80,.56),seen(vec2(.5+d.x*.4,.9-d.y*.7),5.,uArt.x)*1.6,uArt.y*.8)*k.r*k.r*uS2.x*uRooms*2.; else if (number>240) c+=vNeon[min(number-241,3)]*k.g*k.g*uS2.y*1.25; else c+=hue*k.g*k.g*uS2.y*1.25;
+  if (number>0&&number<241) c+=vec3(1.,.84,.64)*k.r*k.r*uS2.x*uRooms*2.; else if (number>240) c+=vNeon[min(number-241,3)]*k.g*k.g*uS2.y*1.25; else c+=hue*k.g*k.g*uS2.y*1.25;
   c+=sky(d)*k.a; if (k.b>.003&&id>0) c+=lamps(shown(id,onBoard(of(id,0),of(id,1),of(id,2),vec2(0.)),vec2(.03,0.),vec2(0.,.02)))*uPower*k.b;
   color=vec4(min(c,vec3(40.)),1.);
 }
@@ -211,12 +218,13 @@ void main() {
   if (vUv.y<uBand&&h.a>.01) { vec2 s=vec2(vUv.x,vUv.y/uBand), o=.75/vec2(textureSize(uShade,0)); for (int i=0;i<4;i++) shade+=texture(uShade,s+(vec2(i&1,i>>1)*2.-1.)*o)*.25; }
 #endif
   a.rg*=vec2(1.-.82*shade.g,(1.-shade.r)*(1.-.82*shade.g)); a.ba*=1.-.74*shade.g; b*=1.-.74*shade.g;
-  vec3 lamp=(vLight[0]*a.b+vLight[1]*a.a+vLight[2]*b.r+vLight[3]*b.g)*wave*uPower+vec3(1.,.80,.56)*b.b*1.1+vLight[4]*b.a*2.*uPower, c=hue*(uSky*a.r+uSun*a.g+lamp*uLamps)+hue*(vec3(1.,.92,.78)*shade.b*.20+vec3(1.,.035,.02)*shade.a*.16)*uNight;
+  vec3 lamp=(vLight[0]*a.b+vLight[1]*a.a+vLight[2]*b.r+vLight[3]*b.g)*wave*uPower+vec3(1.,.80,.56)*b.b*1.1+vLight[4]*b.a*2.*uPower, c; c=hue*(uSky*a.r+uSun*a.g+lamp*uLamps)+hue*(vec3(1.,.92,.78)*shade.b*.20+vec3(1.,.035,.02)*shade.a*.16)*uNight;
   if (number>0&&number<241) {
-    // Offices: the whole cover, one window after the other. Some go on and off, and all of them breathe with the music.
-    float n=float(number), r=fract(n*.7548777), slow=smoothstep(.25,.45,.5+.5*sin(uTime*mix(.10,.32,fract(n*.5698403))+n*2.39))*.75+.25, light=e.r*e.r*uS2.x*mix(1.,slow,step(.55,r))*(.74+.26*uPower)*(1.+uWave*.45*(exp(-3.*fract(uSwing-r))-.32));
-    vec3 pane=seen(vec2(.5+uv.x*.40,.92-uv.y*.72),4.6,uArt.x); float top=max(pane.r,max(pane.g,pane.b)); pane=mix(vec3(1.,.80,.56),max(mix(vec3(dot(pane,LUM)),pane,1.45),0.)/max(top,.03)*mix(.50,1.,smoothstep(0.,.5,top)),uArt.y*.86);
-    c+=pane*mix(vec3(1.),hue,.75)*light*uRooms*2.6;
+    // Offices and shops have the light of real rooms: most of it warm, some of it neutral or like cold tubes, and every room a little different.
+    // Now and then somebody switches one off.
+    float n=float(number), r=fract(n*.7548777), kind=fract(n*.3819660), slow=smoothstep(.25,.45,.5+.5*sin(uTime*mix(.02,.06,fract(n*.5698403))+n*2.39))*.75+.25, light=e.r*e.r*uS2.x*mix(1.,slow,step(.80,r))*mix(.72,1.18,fract(n*.6180340));
+    vec3 pane=kind<.52?mix(vec3(1.12,.86,.58),vec3(1.08,.92,.72),kind/.52):kind<.84?vec3(1.02,.98,.90):vec3(.90,1.,1.10);
+    c+=pane*mix(vec3(1.),hue,.92)*light*uRooms*2.6;
   }
   // Lamps and letters: with a colour of their own, or like neon with one of the cover's.
   float bright=e.g*e.g*uS2.y; c+=(number>240?vNeon[min(number-241,3)]*(.86+.14*uPower):hue)*bright*mix(1.9,1.25,uNight);
@@ -473,7 +481,7 @@ function show(state, { width, height, samples=4 }) {
     draw(around, roundabout, 0, [0, 1, 1, 1], { ...state, shot:'around' }, time);
     around.sizes();
     views = [0, 1].map(part => { const { picture, grid } = one.parts[part], up = part ? -1 : 1, look = turnOf(place, part), at = [0, 1, 2].map(i => eye[i]*(i === 1 ? up : 1)+look[i]*sx+look[3+i]*sy*up); return { eye:at, turn:look, frame:part ? low : frame, band:part ? 1 : band, map:one.map, picture, grid, sway:[sx, sy*up] }; });
-    views.how = { around:around.texture, cells:AROUND_SIZE, haze:time.air.slice(0, 3), far:time.air[3], night:state.night, rooms:time.rooms*2.2 };
+    views.how = { around:around.texture, cells:AROUND_SIZE, haze:time.air.slice(0, 3), far:time.air[3], night:state.night, rooms:time.rooms*1.0 };
   }
   draw(mirror, below, 1, low, state, time);
   if (alive) { gl.clear(gl.DEPTH_BUFFER_BIT); life.actors(views[1], views.how); }
@@ -526,4 +534,5 @@ function step(dt, state) {
 return { whole:true, load, setCover, view, step, show, lights, desk, crowd:{ count:0 }, ready:() => Boolean(built[SINGING]), empty:sleeve.empty,
   free() { for (const name of Object.keys(built)) { dropShot(built[name]); delete built[name]; } wanted = null; shot = SINGING; coming = null; fade = 0; kept?.free(); kept = null; sized = ''; dropRoom(); sleeve.free(); life.free(); heavens?.maps.forEach(map => map.free()); heavens = null; letters?.free(); letters = null; }, life, lamps:0, art, get letters() { return letters; }, goTo, tour:TOUR, get shot() { return shot; }, visit:async name => { built[name] ??= await fetchShot(name, wanted?.small ?? false); goTo(name); } };
 };
+window.createSquare.parts = { FILM, HAZARD, DOWN, UP, CLOUDS };
 })();

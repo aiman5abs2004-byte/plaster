@@ -82,7 +82,7 @@ void main() {
       if (kind==2.) {
         // Lit from the ceiling, and at the lower edge the seats and those who sit there.
         float along=dot(vAt.xz,vec2(-n.z,n.x))*1.35, seat=smoothstep(.0,.10,vAt.y-1.70-.26*smoothstep(.62,.30,abs(fract(along)-.5)*2.)*step(.45,fract(sin(floor(along)*78.2)*437.5)));
-        c=vHue*uRoomLight*mix(.10,1.,uNight)*step(.2,vHue.r)*mix(.10,1.,seat)*mix(.45,1.25,smoothstep(1.6,2.55,vAt.y))+around(r,-vAt.z,.3)*(.10+.90*f);
+        c=vHue*uRoomLight*mix(.10,1.,uNight)*step(.2,vHue.r)*mix(.10,1.,seat)*mix(.45,1.25,smoothstep(1.6,2.55,vAt.y))+vHue*vLit*(1.-step(.2,vHue.r))+around(r,-vAt.z,.3)*(.10+.90*f);
       } else if (kind==4.) c=c*.5+around(r,-vAt.z,2.2)*(.42+.58*f); else c+=around(r,-vAt.z,.7)*(.042+.80*f);
     }
   }
@@ -140,7 +140,8 @@ async function unpack(kit) {
   const points = pen.getImageData(0, 0, width, height).data, bytes = new Uint8Array(width*height*3);
   for (let i = 0, j = 0; i < points.length; i += 4) { bytes[j++] = points[i]; bytes[j++] = points[i+1]; bytes[j++] = points[i+2]; }
   const head = bytes[0]|bytes[1]<<8|bytes[2]<<16|bytes[3]<<24, table = JSON.parse(new TextDecoder().decode(bytes.subarray(4, 4+head))), all = bytes.subarray(4+head);
-  const steps = (at, n, first, put) => { let v = first; for (let i = 0; i < n; i++) { const z = all[at+i]|all[at+n+i]<<8; v = (v+((z>>>1)^-(z&1)))<<16>>16; put(i, v); } return at+2*n; };
+  // The numbers of a model have 16 bits. The ways are longer than that: 327 m to the north they would come back in from the south.
+  const steps = (at, n, first, put, far) => { let v = first; for (let i = 0; i < n; i++) { const z = all[at+i]|all[at+n+i]<<8; v += (z>>>1)^-(z&1); if (!far) v = v<<16>>16; put(i, v); } return at+2*n; };
   const models = table.models.map(({ set, far, corners:n, points:m, at, low, high }) => {
     const data = new ArrayBuffer(n*12), short = new Int16Array(data), byte = new Uint8Array(data), list = new Uint16Array(m); let from = at;
     for (let k = 0; k < 3; k++) from = steps(from, n, 0, (i, v) => { short[i*6+k] = v; });
@@ -152,7 +153,7 @@ async function unpack(kit) {
   { const n = 12, data = new ArrayBuffer((n+1)*12), short = new Int16Array(data), byte = new Uint8Array(data), list = new Uint16Array(n*3); for (let i = 0; i <= n; i++) { const a = i*2*Math.PI/n, r = i < n ? .115*4096 : 0; short[i*6] = Math.sin(a)*r; short[i*6+1] = -Math.cos(a)*r; byte.set([0, 127, 255, 255, 255, 3], i*12+6); if (i < n) list.set([i, (i+1)%n, n], i*3); } models.push({ set:'lamp', far:0, data, list, low:[0, 0, 0], high:[0, .12, 0] }); }
   const { wide, deep, at } = table.light, light = new Uint8Array(wide*deep*4*12);      // six sides, each with two layers of four groups
   for (let side = 0, from = at; side < 6; side++) for (let group = 0; group < 8; group++) for (let row = 0; row < deep; row++) for (let i = 0, v = 0; i < wide; i++) { v = v+all[from++]&255; light[(((side*2+(group>>2))*deep+row)*wide+i)*4+(group&3)] = v; }
-  const ways = table.ways.map(([n, from, x, d]) => { const p = new Float32Array(n*2); steps(steps(from, n, x, (i, v) => { p[i*2] = v/100; }), n, d, (i, v) => { p[i*2+1] = v/100; }); return p; });
+  const ways = table.ways.map(([n, from, x, d]) => { const p = new Float32Array(n*2); steps(steps(from, n, x, (i, v) => { p[i*2] = v/100; }, true), n, d, (i, v) => { p[i*2+1] = v/100; }, true); return p; });
   return { models, light, field:table.light, scale:table.scale, ways, stand:table.stand, chairs:table.chairs, signals:table.signals || [] };
 }
 
