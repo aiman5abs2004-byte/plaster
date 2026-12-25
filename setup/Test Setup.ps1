@@ -9,7 +9,8 @@ if (!$Part) {
         $p = Start-Process powershell -NoNewWindow -PassThru -RedirectStandardOutput "$Folder-$name.txt" -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Setup', "`"$Setup`"", '-Folder', "`"$Folder-$name`"", '-Port', $Port, '-Part', $name
         $Port--; $null = $p.Handle; [pscustomobject]@{ Run = $p; Says = "$Folder-$name.txt" }
     }
-    foreach ($one in $runs) { $one.Run.WaitForExit(); Get-Content -LiteralPath $one.Says -Encoding Default; $bad += [Math]::Abs($one.Run.ExitCode); Remove-Item -LiteralPath $one.Says }
+    foreach ($one in $runs) { $one.Run.WaitForExit(); Get-Content -LiteralPath $one.Says -Encoding Default; $bad += [Math]::Abs($one.Run.ExitCode)
+        if ($env:GITHUB_ACTIONS -and $one.Run.ExitCode) { "::error::ended with $($one.Run.ExitCode), last lines: $(@(Get-Content -LiteralPath $one.Says -Encoding Default | Select-Object -Last 6) -join ' / ')" }; Remove-Item -LiteralPath $one.Says }
     "$(if ($bad) { "$bad BAD" } else { 'all good' }) in $([Math]::Round($watch.Elapsed.TotalSeconds, 1)) s"
     exit $bad
 }
@@ -18,7 +19,7 @@ New-Item -ItemType Directory $Folder, "$Folder\Temp" | Out-Null; $usual = $env:T
 $env:PLASTER_TEST = $Folder; $env:APPLE_MUSIC_STUDIO_PORT = "$Port"; $env:STUDIO_APPS = 'none'; $env:PLASTER_APPS = 'music=1.1795.15105.0;spotify=1.2.3'; $env:TEMP = $env:TMP = "$Folder\Temp"
 $root = Join-Path $Folder 'Local\Programs\Plaster'; $menu = Join-Path $Folder 'Menu\Plaster'; $panel = Join-Path $root 'Plaster.exe'; $key = "HKCU:\Software\Plaster Test.$Port\Uninstall\Plaster"
 $version = (Get-Item -LiteralPath $Setup).VersionInfo.FileVersion -replace '\.0$'
-function Check([string]$what, $ok) { if ($ok) { "ok    $what" } else { $script:bad++; "BAD   $what"; if ($said) { "      $($said.Trim())" } } }
+function Check([string]$what, $ok) { if ($ok) { "ok    $what" } else { $script:bad++; "BAD   $what"; if ($env:GITHUB_ACTIONS) { "::error::$Part, $([Math]::Round($watch.Elapsed.TotalSeconds, 1)) s: $what | code $code, $last ms | $("$said".Trim())" }; if ($said) { "      $($said.Trim())" } } }
 function Run([string]$exe, [string[]]$with) { $from = $watch.ElapsedMilliseconds; $p = Start-Process -FilePath $exe -ArgumentList $with -PassThru -RedirectStandardError "$Folder\Temp\said.txt"; $null = $p.Handle; if (!$p.WaitForExit(30000)) { throw 'takes too long' }; $script:last = $watch.ElapsedMilliseconds-$from; $script:said = Get-Content "$Folder\Temp\said.txt" -Raw; $script:code = $p.ExitCode }
 function Answers { for ($i = 0; $i -lt 40; $i++) { try { return (Invoke-WebRequest "http://127.0.0.1:$Port/gallery.html" -UseBasicParsing -TimeoutSec 1).StatusCode -eq 200 } catch { Start-Sleep -Milliseconds 50 } }; $false }
 function Quiet { for ($i = 0; $i -lt 20; $i++) { $c = New-Object Net.Sockets.TcpClient; try { $c.Connect('127.0.0.1', $Port); Start-Sleep -Milliseconds 100 } catch { return $true } finally { $c.Close() } }; $false }
