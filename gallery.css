@@ -15,7 +15,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: #0d0d0d; }
 #scene.ready { opacity: 1; }
 #scene.cut { visibility: hidden; }
 /* On the main stage the cover is on the screens, and there is no record. */
-html[data-theme^="dj-"] #scene { visibility: hidden; }
+html[data-theme]:not([data-theme="shards"]) #scene { visibility: hidden; }
 /* The player starts as the bare wall, white or dark; the room opens behind it. */
 #wall { position: fixed; inset: 0; background: #eeedea; pointer-events: none; transition: opacity .42s cubic-bezier(.3,.6,.3,1), visibility 0s; }
 html[data-mode="dark"] #wall { background: #4c4a48; }

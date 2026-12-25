@@ -198,10 +198,10 @@ function target(width, height, { depth=false, samples=0, kind=gl.RGBA16F }={}) {
 // what is there: the floor or one of the walls.
 const LAYERS = 5;
 const ROOMS = [{ name:'wide', aspect:64/27 }, { name:'screen', aspect:16/9 }];
-const picture = async name => {
-  const response = await fetch('plaster/'+name+'.jpg');
+const picture = async (name, kind='jpg', how={}) => {
+  const response = await fetch('plaster/'+name+'.'+kind);
   if (!response.ok) throw new Error('missing picture '+name);
-  return createImageBitmap(await response.blob(), { premultiplyAlpha:'none', colorSpaceConversion:'none' });
+  return createImageBitmap(await response.blob(), { premultiplyAlpha:'none', colorSpaceConversion:'none', ...how });
 };
 let room = null, wantedRoom = null;
 function chooseRoom() {
@@ -679,7 +679,8 @@ mix();
 // beside them. Title, timeline and buttons take the same room at the lower edge of every window (in Spotify a little
 // more), so in a low one the words stand further back.
 const HUD = window.parent !== window ? 196 : 160;
-const groundNow = () => window.createMainStage.groundOf(theme, Math.max(innerWidth, 1)/Math.max(innerHeight, 1), { LENS, EYE });
+// In the square the screens say the words, so none are built.
+const groundNow = () => theme === 'building' ? { silent:true, walls:[] } : window.createMainStage.groundOf(theme, Math.max(innerWidth, 1)/Math.max(innerHeight, 1), { LENS, EYE });
 const mains = {};      // the stages that were opened, by name
 let main = null, closing = 0;
 const onStage = () => theme !== 'shards';
@@ -711,7 +712,8 @@ function resize() {
   canvas.height = Math.round(height*fine);
   if (targets) for (const item of Object.values(targets).flat()) item.free();
   const w = canvas.width, h = canvas.height, half = [Math.ceil(w/2), Math.ceil(h/2)], quarter = [Math.ceil(w/4), Math.ceil(h/4)];
-  targets = {
+  // The square has pictures of its own (square.js).
+  targets = theme === 'building' ? {} : {
     scene: target(w, h, { depth:true, samples:Math.min(samples, gl.getParameter(gl.MAX_SAMPLES)) }),
     flat: target(w, h),
     // Only the room with the shards has shadows of the words, a bare floor and drawings of itself. Only a stage has beams of light.
@@ -732,7 +734,7 @@ function resize() {
 // The other room is fetched first. Then the wall closes for a moment, as when the player opens, and behind it
 // one room takes the place of the other.
 async function openStage(name) {
-  const one = mains[name] ??= window.createMainStage(gl, { program, bind, clampTexture, screenVertex, HORIZON, fullScreen, picture, wake }, name);
+  const one = mains[name] ??= (name === 'building' ? window.createSquare : window.createMainStage)(gl, { program, bind, clampTexture, screenVertex, LENS, HORIZON, EYE, fullScreen, picture, wake, target, NOISE:NOISE_UNIT, font:lyrics.font }, name);
   if (name === theme) main = one;
   if (accent?.image && one.art.image !== accent.image) one.setCover(accent.image);
   one.empty(!accent?.image || window.gallery?.empty);
@@ -1063,9 +1065,17 @@ function listen() {
 if (!warming) setInterval(listen, 700);
 function drawStage(now, dt, still) {
   const aspect = stage.width/stage.height;
-  const shade = [0, 1, 2].map(i => coat.pale[i]*.44*(1-night)+coat.deep[i]*.15*night), tone = { pale:coat.pale, deep:coat.deep, night, shade };
   const state = { ...main.view(now/1000, still, aspect), now, time:now/1000, dt, still, playing:pace.playing, share:LEVELS[quality.level].crowd, ground:stage.ground, hud:[400/stage.height, 1-HUD*.50/stage.height, HUD*.62/stage.height], colours:gem.now, strength:.80+.20*night, beams:targets.beams,
     beat:beat.step(now, dt, { playing:pace.playing, words:lyrics.onsets(), song:lyrics.songTime(now) }), desk:main.desk };
+  if (main.whole) {
+    // The square is drawn as a whole, from its own light to the last curve, and each colour of the menu is a time of the day there.
+    Object.assign(state, { song:lyrics.words(), moment:lyrics.songTime(now)/1000, ...named, inks:lyrics.inks(gem.now), night, from:last, to:next, part:easeInOut(way) });
+    if (window.gallery.empty) state.title = '';
+    main.step(dt, state);
+    main.show(state, { width:canvas.width, height:canvas.height, samples:LEVELS[quality.level].samples });
+    return;
+  }
+  const shade = [0, 1, 2].map(i => coat.pale[i]*.44*(1-night)+coat.deep[i]*.15*night), tone = { pale:coat.pale, deep:coat.deep, night, shade };
   main.step(dt, state);
   // The words stand on the same ground as the people, seen by the same eye.
   const seen = main.words(state, stage.ground);
@@ -1076,6 +1086,7 @@ function drawStage(now, dt, still) {
   main.show(targets.scene, state, tone);
   // Right behind the lines lies a breath of shade on a dark stage and of light on a white one.
   lyrics.chalked(frontView, camera, { colours:gem.now, rim:[...between([1, 1, 1], coat.deep.map(c => c*.12), night), .56-.02*night], jerk:still ? 0 : main.desk.punch });
+  finish(now, WHOLE);
 }
 // Nothing on a stage is cut to a drawing: there the light makes the show.
 const WHOLE = { black:false, punch:0, picture:0, index:0 };
@@ -1110,7 +1121,9 @@ function render(now) {
   // The player's own writing is dark on the light rooms and pale on the dark ones. It takes a quarter of a
   // second to turn, and starts so that it is half-way when the floor behind it is middle grey.
   const dark = plasters.dark(next), ink = (dark === plasters.dark(last) ? way < .5 : dark ? night <= .45 : night > .94) ? last : next;
-  if (ink !== written) { written = ink; host?.postMessage((plasters.dark(ink) ? 'stage-ink:pale' : 'stage-ink:dark')+(plasters.of(ink).ramp ? ':'+ink : '')); }
+  // A theme that is drawn as a whole is dark where that writing stands, at every time of the day.
+  const hand = onStage() && main?.whole ? 'dark' : ink;
+  if (hand !== written) { written = hand; host?.postMessage((plasters.dark(hand) ? 'stage-ink:pale' : 'stage-ink:dark')+(plasters.of(hand).ramp ? ':'+hand : '')); }
   if (cut.black !== wasBlack) {
     model.classList.toggle('cut', cut.black);
     wasBlack = cut.black;
@@ -1118,7 +1131,7 @@ function render(now) {
   mirrorView.matrix = viewMatrix(true);
   frontView.matrix = viewMatrix(false);
   floorView.matrix = onFloor(frontView.matrix);
-  if (onStage()) { drawStage(now, dt, still); finish(now, cut); return true; }
+  if (onStage()) { drawStage(now, dt, still); return true; }
   if (cut.black) {
     // Every drawing is held for two pictures.
     const drawing = cut.index*1000+Math.floor(cut.picture/2);
@@ -1414,6 +1427,7 @@ if (pad && !warming) {
 // With nothing to play the room is empty: the record fades and the crystals turn clear. It
 // comes back with the next song.
 let accent = null, comeBack = 0;
+const named = { title:'', artist:'' };      // what the song is called
 const tint = () => setAccent(accent.accent, performance.now(), Boolean(accent.palette?.grey), accent.gems);
 const showRecord = () => requestAnimationFrame(() => requestAnimationFrame(() => {
   if (!window.gallery.empty) model.classList.add('ready');
@@ -1453,6 +1467,7 @@ window.gallery = {
   ready:() => Boolean(onStage() ? main?.ready() : room && (!record || record.ready())),
   setArt(rect) { stage.art = rect; placeModel(); lyrics.resize?.(); },
   setFocus(value) { stage.focusTarget = value >= .5 ? 1 : 0; },
+  setTitle(title, artist='') { Object.assign(named, { title, artist }); wake(); },
   setMode,
   mode:() => mode,
   setTheme,

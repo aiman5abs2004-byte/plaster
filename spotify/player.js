@@ -172,7 +172,7 @@ async function tell() {
     say('stage-sheet:'+JSON.stringify({ key:lines.length ? item.uri : '', lines:lines.map((l, i) => [l.at, lines[i+1]?.at ?? Math.max(l.at+400, Math.min(end, l.at+7000)), l.text, l.text ? 0 : 1, null]) })); time();
   });
   const picture = await coverOf(item); if (stage !== own || own.told !== item.uri) return;
-  page.updateTrack(item.uri, item.name, picture);
+  page.updateTrack(item.uri, item.name, picture, (item.artists ?? []).map(one => one.name).filter(Boolean).join(', '));
   if (s.nextItems?.[0]) setTimeout(() => { coverOf(s.nextItems[0]); linesOf(s.nextItems[0]); }, 1500);      // the next change needs no wait
 }
 function time(s=player.getState()) {

@@ -29,7 +29,7 @@ function tint(id, [r, g, b]) {
 }
 // What the player's room is. The menu shows these above the colours, and the stages of a theme below it once it
 // is chosen. A room is a stage, or a theme that has none; its name is what everybody keeps and passes on.
-const themes = [{ id:'shards', name:'Shards' }, { id:'dj', name:'DJ Set', stages:[{ id:'dj-2026', name:'2026' }, { id:'dj-2018', name:'2018' }] }];
+const themes = [{ id:'shards', name:'Shards' }, { id:'dj', name:'DJ Set', stages:[{ id:'dj-2026', name:'2026' }, { id:'dj-2018', name:'2018' }] }, { id:'building', name:'Building' }];
 const rooms = themes.flatMap(one => one.stages ? one.stages.map(stage => stage.id) : one.id), themeOf = room => themes.find(one => one.id === room || one.stages?.some(stage => stage.id === room));
 window.plasterColours = { list, themes, rooms, themeOf, of, tint, has:id => !!of(id), dark:id => !!of(id)?.dark };
 })();

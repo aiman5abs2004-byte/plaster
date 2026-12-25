@@ -7,6 +7,8 @@
 //    change on beats and bars within it. A quiet part has few, slow, dim lamps. A build-up draws them together, faster
 //    and faster. Right before the drop it is dark, and on it everything opens at once, with jets of cold smoke,
 //    lasers and confetti.
+//  - Behind the stage there are fireworks. They burst on the beat: many in a drop, some in a strong part, now and then a
+//    slow golden one in a quiet part, and only rising comets in a build-up.
 //  - What covers much of the picture never gets brighter more than three times a second. Whatever is quicker than that
 //    is thin or small, or goes round, so that as many lamps go out as come on.
 (() => {
@@ -54,23 +56,23 @@ const LOOKS = {
 // What the four kinds of lamps do together, and in which colours of the cover.
 const SCENES = {
   strong:[
-    { wall:'fans',    wing:'kicks',   tower:'fans',    edge:'pillars', colour:'halves', laser:'fan' },
-    { wall:'circles', wing:'circles', tower:'sweep',   edge:'circles', colour:'odd',    laser:'' },
-    { wall:'kicks',   wing:'people',  tower:'cross',   edge:'fans',    colour:'swap',   laser:'roof' },
-    { wall:'wave',    wing:'wave',    tower:'strike',  edge:'wave',    colour:'run',    laser:'' },
-    { wall:'fly',     wing:'fly',     tower:'fans',    edge:'cross',   colour:'bars',   laser:'fan' },
-    { wall:'strike',  wing:'strike',  tower:'circles', edge:'kicks',   colour:'odd',    laser:'roof' },
-    { wall:'sweep',   wing:'people',  tower:'wave',    edge:'sweep',   colour:'kinds',  laser:'' },
-    { wall:'pillars', wing:'cross',   tower:'kicks',   edge:'pillars', colour:'run',    laser:'fan' },
+    { wall:'fans',    wing:'kicks',   sharp:'fans',    edge:'pillars', colour:'halves', laser:'fan' },
+    { wall:'circles', wing:'circles', sharp:'sweep',   edge:'circles', colour:'odd',    laser:'' },
+    { wall:'kicks',   wing:'people',  sharp:'cross',   edge:'fans',    colour:'swap',   laser:'roof' },
+    { wall:'wave',    wing:'wave',    sharp:'strike',  edge:'wave',    colour:'run',    laser:'' },
+    { wall:'fly',     wing:'fly',     sharp:'fans',    edge:'cross',   colour:'bars',   laser:'fan' },
+    { wall:'strike',  wing:'strike',  sharp:'circles', edge:'kicks',   colour:'odd',    laser:'roof' },
+    { wall:'sweep',   wing:'people',  sharp:'wave',    edge:'sweep',   colour:'kinds',  laser:'' },
+    { wall:'pillars', wing:'cross',   sharp:'kicks',   edge:'pillars', colour:'run',    laser:'fan' },
   ],
   calm:[
-    { wall:'drift',  wing:'drift',  tower:'church', edge:'church', colour:'one', laser:'' },
-    { wall:'church', wing:'drift',  tower:'drift',  edge:'drift',  colour:'two', laser:'' },
+    { wall:'drift',  wing:'drift',  sharp:'church', edge:'church', colour:'one', laser:'' },
+    { wall:'church', wing:'drift',  sharp:'drift',  edge:'drift',  colour:'two', laser:'' },
   ],
-  build:[{ wall:'gather', wing:'gather', tower:'gather', edge:'gather', colour:'one', laser:'' }],
-  rest:[{ wall:'rest', wing:'rest', tower:'rest', edge:'rest', colour:'kinds', laser:'' }],
+  build:[{ wall:'gather', wing:'gather', sharp:'gather', edge:'gather', colour:'one', laser:'' }],
+  rest:[{ wall:'rest', wing:'rest', sharp:'rest', edge:'rest', colour:'kinds', laser:'' }],
 };
-const KIND = { tower:0, wall:1, wing:2, edge:3 };
+const KIND = { sharp:0, wall:1, wing:2, edge:3 };
 // Which of the cover's four colours a lamp has. The first is its strongest.
 const COLOURS = {
   kinds:l => KIND[l.kind],
@@ -82,6 +84,17 @@ const COLOURS = {
   run:(l, c) => ((Math.floor(c.b/2-l.d*1.4)%3)+3)%3,
   bars:(l, c) => c.bar%4,
 };
+
+// ---- Fireworks -------------------------------------------------------------------
+// Which shells burst on which beat of eight bars: how each one opens, how many at once (two stand left and right), and how
+// large they are against the largest that fits. mainstage.js finds them their places in the sky.
+const SHOTS = {
+  drop:[[0, 'bloom', 2, 1], [2, 'peony', 1, .8], [4, 'peony', 2, .85], [8, 'ring', 1, .9], [10, 'peony', 1, .75], [12, 'palm', 2, .9], [16, 'willow', 2, 1], [20, 'ring', 1, .85], [22, 'peony', 1, .8], [24, 'bloom', 2, .9], [28, 'palm', 1, .9], [30, 'peony', 1, .75]],
+  strong:[[0, 'bloom', 2, .95], [8, 'peony', 1, .85], [16, 'ring', 2, .85], [24, 'palm', 1, .9]],
+  calm:[[0, 'willow', 1, .85]],
+};
+// How long each of them burns, in seconds.
+const BURNS = { bloom:2.7, peony:2.1, ring:2.2, palm:2.6, willow:4.4, comet:.5 };
 
 window.createLights = (lamps, { lasers=[], jets=[] }={}) => {
 // ---- The lamps, and where each of them stands among the others -----------------------
@@ -97,7 +110,9 @@ for (const l of HEADS) l.d = Math.hypot(l.x, l.y-22)/furthest;
 
 const RAYS = lasers.flatMap(([x, y, z], k) => Array.from({ length:12 }, (_, i) => ({ x, y, z, k, side:x < 0 ? -1 : 1, i, u:i/11*2-1, across:0, up:0, dim:0, colour:[0, 0, 0] })));
 const JETS = jets.map(([x, y, z], k) => ({ x, y, z, k, since:99, power:0 }));
-const desk = { heads:HEADS, rays:RAYS, jets:JETS, power:.34, white:0, jump:.5, sway:0, wave:0, swing:0, punch:0, confetti:{ since:99, power:0, seed:0 }, hush:0, name:'' };
+const SHELLS = Array.from({ length:10 }, () => ({ since:99, lead:0, kind:'', side:0, size:0, dye:0, seed:0, power:0, fresh:false, twin:null }));
+const desk = { heads:HEADS, rays:RAYS, jets:JETS, shells:SHELLS, power:.34, white:0, jump:.5, sway:0, wave:0, swing:0, punch:0, confetti:{ since:99, power:0, seed:0 }, hush:0, name:'' };
+const sky = { beat:-1, start:0, list:'', count:0 };
 const look = { list:'rest', scene:SCENES.rest[0], at:0, turn:0, deck:[], dropped:-1e9, jetAt:-1e9 };
 
 // A new look: one that was not there a while, so all come round before one comes again.
@@ -120,7 +135,8 @@ function step(now, dt, { beat:told, playing, still, colours }) {
   if (list !== look.list || (told.dropBeat > look.dropped && section === 'drop')) next(list, first);
   else if (beat-look.at >= length-.01 && onOne) next(list, first);
   if (beat < look.at-2) look.at = first;
-  if (told.dropBeat > look.dropped && section === 'drop') {
+  const dropped = told.dropBeat > look.dropped && section === 'drop';
+  if (dropped) {
     look.dropped = told.dropBeat;
     fire(1);
     if (told.drop > .45) Object.assign(desk.confetti, { since:0, power:told.drop, seed:desk.confetti.seed+1 });
@@ -158,7 +174,7 @@ function step(now, dt, { beat:told, playing, still, colours }) {
     const dim = at.dim*black;
     l.dim += (dim-l.dim)*(dim > l.dim ? lit : out_);
     l.wide += (at.wide-l.wide)*(still ? 1 : 1-Math.exp(-dt/.12));
-    colourOf(l.colour, COLOURS[look.scene.colour](l, c)%4, Math.min(.85, (l.kind === 'tower' ? .26 : .08)+desk.white*.6), 1);
+    colourOf(l.colour, COLOURS[look.scene.colour](l, c)%4, Math.min(.85, (l.kind === 'sharp' ? .26 : .08)+desk.white*.6), 1);
   }
 
   // ---- Lasers ----
@@ -171,13 +187,49 @@ function step(now, dt, { beat:told, playing, still, colours }) {
     l.dim += (dim-l.dim)*(dim > l.dim ? lit : out_);
     colourOf(l.colour, (l.k+(c.bar%2))%2, .05, 1);
   }
+  shoot({ first, beat, rate, list, energy, drop, dropped, hush, one, build:told.build, dt, still });
   for (const jet of JETS) jet.since += dt;
   desk.confetti.since += dt;
   return desk;
 }
+// A rocket goes up a good second before its beat, so that it bursts on it. Only the first ones of a drop come at once:
+// nobody knows it before it is there. What is in the air burns out also when the music stops.
+function launch(kind, many, size, lead, power=1) {
+  const n = ++sky.count, side = many > 1 ? 1 : 0, mine = [];
+  for (let k = 0; k < many; k++) {
+    const shell = SHELLS.reduce((a, b) => (b.since-BURNS[b.kind || 'comet'] > a.since-BURNS[a.kind || 'comet'] ? b : a));
+    if (shell.twin) shell.twin.twin = null;
+    Object.assign(shell, { since:-lead, lead, kind, side:k ? -side : side, size, power, dye:(n+k)%4, seed:n*7+k*3, fresh:true, twin:null });
+    mine.push(shell);
+  }
+  if (many > 1) { mine[0].twin = mine[1]; mine[1].twin = mine[0]; }
+}
+function shoot({ first, beat, rate, list, energy, drop, dropped, hush, one, build, dt, still }) {
+  for (const shell of SHELLS) shell.since = still ? 99 : shell.since+dt;
+  const jump = Math.abs(first-sky.beat) > 3, fresh = first !== sky.beat && !jump, kind = drop ? 'drop' : list;
+  sky.beat = first;
+  if (still) return;
+  if (dropped) { Object.assign(sky, { list:'drop', start:Math.round(beat) }); launch(...SHOTS.drop[0].slice(1), 0); return; }
+  if (kind !== sky.list || jump) Object.assign(sky, { list:kind, start:first+((((Math.round(one)-first)%4)+4)%4) });
+  if (!fresh || hush > .3) return;
+  if (kind === 'build') {
+    // Comets, on ever more beats.
+    const every = build < .5 ? 4 : build < .8 ? 2 : 1;
+    if (build > .2 && ((first-sky.start)%every+every)%every === 0) launch('comet', 2, .7+.3*build, .95);
+    return;
+  }
+  if (!SHOTS[kind]) return;
+  const ahead = Math.max(1, Math.round(1.15*rate)), at = first+ahead-sky.start;
+  if (at < 0) return;
+  for (const [on, opens, many, size] of SHOTS[kind]) {
+    // A weak drop and a weaker strong part have half as many.
+    if (at%32 !== on || (kind === 'drop' ? drop < .5 && on%4 : kind === 'strong' && energy < .55 && on%16)) continue;
+    launch(opens, many, size, (first+ahead-beat)/rate, kind === 'calm' ? .7 : 1);
+  }
+}
 // Cold smoke from the front of the stage, from the middle to the ends.
 function fire(power) { for (const jet of JETS) Object.assign(jet, { since:-Math.abs(jet.x)*.004, power }); }
-return { step, desk, look, fire };
+return { step, desk, look, fire, launch, burns:BURNS };
 };
-Object.assign(window.createLights, { LOOKS, SCENES });
+Object.assign(window.createLights, { LOOKS, SCENES, SHOTS, BURNS });
 })();

@@ -6,7 +6,7 @@ struct Place { V3 o{0,0,0}, x{1,0,0}, y{0,1,0}, z{0,0,1}; V3 at(V3 p) const { re
   Place in(Place b) const { Place r; r.o = at(b.o); r.x = x*b.x.x+y*b.x.y+z*b.x.z; r.y = x*b.y.x+y*b.y.y+z*b.y.z; r.z = x*b.z.x+y*b.z.y+z*b.z.z; return r; } };
 inline Place move(V3 o) { Place p; p.o = o; return p; } inline Place turnY(float a) { Place p; p.x = rotY(p.x, a); p.y = rotY(p.y, a); p.z = rotY(p.z, a); return p; } inline Place turnX(float a) { Place p; p.x = rotX(p.x, a); p.y = rotX(p.y, a); p.z = rotX(p.z, a); return p; } inline Place turnZ(float a) { Place p; p.x = rotZ(p.x, a); p.y = rotZ(p.y, a); p.z = rotZ(p.z, a); return p; } inline Place size(float s) { return Place{V3(), V3(s,0,0), V3(0,s,0), V3(0,0,s)}; }
 inline Place size(V3 s) { return Place{V3(), V3(s.x,0,0), V3(0,s.y,0), V3(0,0,s.z)}; }
-Place put; uint8_t mat = PLASTER; uint16_t obj = 0; Rng dice(7);
+Place put; uint8_t mat = PLASTER; PART_T obj = 0; Rng dice(7);
 struct With { Place old; uint8_t om; With(Place p) : old(put), om(mat) { put = put.in(p); } With(uint8_t m) : old(put), om(mat) { mat = m; } With(Place p, uint8_t m) : old(put), om(mat) { put = put.in(p); mat = m; } ~With() { put = old; mat = om; } };
 inline u32 point(V3 p) { world.p.push_back(put.at(p)); world.n.push_back(32767); world.n.push_back(32767); return (u32)world.p.size()-1; }
 inline u32 point(V3 p, V3 n) { world.p.push_back(put.at(p)); int16_t o[2]; packNormal(put.way(n), o); world.n.push_back(o[0]); world.n.push_back(o[1]); return (u32)world.p.size()-1; }

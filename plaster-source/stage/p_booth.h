@@ -13,7 +13,7 @@ void horn(int s) {
 }
 void clockFlower() {
   part(); With q(layer(-.6f)); { With m((uint8_t)SHELL); wall(-3.7f, 3.7f, level(1.f), level(5.35f), { {-3.25f,-1.65f,1.2f,3.5f}, {1.65f,3.25f,1.2f,3.5f} }, -.7f, -1.1f); for (float x : { -3.45f, -1.45f, 1.45f, 3.45f }) { With t(move(V3(x, 1.1f, -.55f))); column(.13f, 3.5f); } } { With g((uint8_t)GLOW); for (int s = -1; s <= 1; s += 2) quad(V3(s*2.45f-.8f,1.2f,-1.05f), V3(s*2.45f+.8f,1.2f,-1.05f), V3(s*2.45f+.8f,4.3f,-1.05f), V3(s*2.45f-.8f,4.3f,-1.05f)); }
-  With c(move(V3(0, 3.62f, .15f)), (uint8_t)COPPER); for (int k = 0; k < 11; k++) { float a0 = 2*PI*k/11+.1f; V3 d(cosf(a0), sinf(a0), 0), l(-sinf(a0), cosf(a0), 0); sheet(8, 12, [=](float u, float v) { float s = u*2-1, w = .30f*powf(sinf(PI*clampf(.14f+v*.86f, 0, 1)), .75f); return d*(.72f+.80f*v)+l*(s*w+.20f*v*v)+V3(0, 0, .05f+.30f*(1-s*s*.9f)*sinf(PI*(.1f+.8f*v))-.10f*v); }); }
+  With c(move(V3(0, 3.62f, .15f)), (uint8_t)COPPER); for (int k = 0; k < 11; k++) { float a0 = 2*PI*k/11+.1f; V3 d(cosf(a0), sinf(a0), 0), l(-sinf(a0), cosf(a0), 0); sheet(8, 12, [=](float u, float v) { float s = u*2-1, w = .30f*powf(max(0.f, sinf(PI*clampf(.14f+v*.86f, 0, 1))), .75f); return d*(.72f+.80f*v)+l*(s*w+.20f*v*v)+V3(0, 0, .05f+.30f*(1-s*s*.9f)*sinf(PI*(.1f+.8f*v))-.10f*v); }); }
   { With t(turnX(PI/2)); lathe({ {.88f,-.1f}, {.88f,.16f}, {.80f,.22f}, {.72f,.18f} }, 40); } wheelWindow(flat(V3(0, 0, .14f)), .70f, .05f, 12, true); for (int k = 0; k < 12; k++) ball(V3(cosf(k*PI/6)*.80f, sinf(k*PI/6)*.80f, .21f), .035f, 6);
 }
 void canopy() {

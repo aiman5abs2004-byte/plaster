@@ -43,7 +43,7 @@ try {
 
     # ---- Everything that goes onto the PC ----------------------------------------------------
     $files = [ordered]@{ 'Plaster.exe' = $panel; 'Studio Helper.exe' = $helper; 'Studio Helper.exe.config' = "$helper.config" }
-    $pages = 'colours.js', 'gallery.html', 'gallery.css', 'gallery.js', 'gallery-lyrics.js', 'chalk.js', 'beat.js', 'lights.js', 'mainstage.js', 'scene.js', 'fullscreen-artwork.html', 'fullscreen-artwork.css', 'fullscreen-artwork.js',
+    $pages = 'colours.js', 'gallery.html', 'gallery.css', 'gallery.js', 'gallery-lyrics.js', 'chalk.js', 'beat.js', 'lights.js', 'mainstage.js', 'square-plan.js', 'square-life.js', 'square-words.js', 'square.js', 'scene.js', 'fullscreen-artwork.html', 'fullscreen-artwork.css', 'fullscreen-artwork.js',
         'fullscreen-input.html', 'fullscreen-input.css', 'fullscreen-input.js', 'native\AppleMusicTheme.PlasterLight.dll'
     foreach ($name in $pages) { $files[$name] = Join-Path $root $name }
     foreach ($folder in 'fonts', 'plaster', 'plaster\dark', 'spotify') { Get-ChildItem -LiteralPath (Join-Path $root $folder) -File | Where-Object { $_.Extension } | ForEach-Object { $files["$folder\$($_.Name)"] = $_.FullName } }

@@ -25,17 +25,16 @@ std::wstring PlasterFlyout(const wchar_t* place) {
         <Setter Property="Padding" Value="0"/><Setter Property="BorderThickness" Value="0"/><Setter Property="CornerRadius" Value="0"/>
         <Setter Property="MinWidth" Value="0"/><Setter Property="MinHeight" Value="0"/><Setter Property="IsDefaultShadowEnabled" Value="False"/>
         </Style></Flyout.FlyoutPresenterStyle><Border x:Name="StudioPlasters" Padding="15,13,15,15" BorderThickness="1"><StackPanel Spacing="2"
-        XYFocusKeyboardNavigation="Enabled" AutomationProperties.Name="Theme and colour">)" + title(L"StudioPlastersTheme", L"Theme", L"1,0,0,4") + row;
+        XYFocusKeyboardNavigation="Enabled" AutomationProperties.Name="Theme and colour">)" + title(L"StudioPlastersTheme", L"Theme", L"1,0,0,4");
     const auto drawn = [&](const std::wstring& name, const ThemeName& one) {
         return item(name, one.name, std::wstring(L"<Path Width=\"28\" Height=\"20\" Data=\"") + one.sign + L"\" Fill=\"{Binding Foreground, ElementName=" + name + L"}\"/>");
     };
-    for (unsigned i = 0; i < ARRAYSIZE(Themes); ++i) markup += drawn(L"StudioTheme" + std::to_wstring(i), Themes[i]);
-    markup += end + L"<StackPanel x:Name=\"StudioPlastersStages\" Spacing=\"2\">" + title(L"StudioPlastersStage", L"Stage", L"1,12,0,4");
-    for (unsigned i = 0; i < ARRAYSIZE(Stages); ++i) {
-        if (!(i & 1)) markup += row;
-        markup += drawn(L"StudioSet" + std::to_wstring(i), Stages[i]);
-        if (i & 1 || i + 1 == ARRAYSIZE(Stages)) markup += end;
-    }
+    const auto pairs = [&](const wchar_t* name, const ThemeName* list, unsigned count) {
+        for (unsigned i = 0; i < count; ++i) markup += (i & 1 ? L"" : row) + drawn(name + std::to_wstring(i), list[i]) + (i & 1 || i + 1 == count ? end : L"");
+    };
+    pairs(L"StudioTheme", Themes, ARRAYSIZE(Themes));
+    markup += L"<StackPanel x:Name=\"StudioPlastersStages\" Spacing=\"2\">" + title(L"StudioPlastersStage", L"Stage", L"1,12,0,4");
+    pairs(L"StudioSet", Stages, ARRAYSIZE(Stages));
     markup += end + title(L"StudioPlastersColour", L"Colour", L"1,12,0,4");
     for (unsigned i = 0; i < ARRAYSIZE(Plasters); ++i) {
         const auto& plaster = Plasters[i];

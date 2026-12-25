@@ -1,4 +1,4 @@
-// s_middle.h : the terrace, the wall under it, the stairs to the booth, the houses left and right of the speakers.
+// s_middle.h : the terrace, the wall under it, the stairs to the booth, the houses left and right of the screen.
 #pragma once
 #include "s_town.h"
 inline float softTop(float x) { return 19.2f+.86f*sqrtf(max(0.f, 1-sq((x-13.f)/1.42f))); }      // the chapel's round gable
@@ -21,7 +21,7 @@ void middleWall() {
     With s((uint8_t)STONE); stairs(-10.35f, 9.95f, -6.3f, 7.3f, -1.2f, .12f, 999, .22f, false); }
   slitLamps({ V3(-9.75f,17.2f,0), V3(-9.75f,15.2f,0), V3(-9.75f,13.3f,0) }, -7.2f);
 }
-void rightHouses() {      // right of the speakers: blind arches, a figure in its niche, the coral chapel, the gable, towers, the big arch
+void rightHouses() {      // right of the great arch: blind arches, a figure in its niche, the coral chapel, the gable, towers, the big arch
   { part(); With q(layer(-7.6f)); With m((uint8_t)PLASTER); vector<Opening> o = { { 11.72f,13.0f,7.85f,12.75f }, { 14.72f,16.35f,7.85f,12.6f } };
     wall(10.6f, 23.4f, level(5.f), steps({ {10.6f,14.9f}, {14.4f,14.9f}, {14.4001f,16.9f}, {23.4f,16.9f} }), o, 0, -1.4f);
     { With m2((uint8_t)TRIM); for (auto& a : o) ring(a, .16f, .12f, -.3f, 7.9f, true, true, .3f); ring({ 13.35f,14.6f,7.9f,12.7f }, .12f, .16f, -.1f, 7.9f, true, true, .3f); box(V3(10.6f,14.75f,-.4f), V3(14.4f,14.95f,.2f)); box(V3(11.2f,7.6f,-.3f), V3(17.4f,7.86f,.3f)); } stairs(14.35f, 16.0f, 15.3f, 18.4f, -1.5f, .1f, 999, .22f, true);

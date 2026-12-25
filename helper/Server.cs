@@ -17,12 +17,12 @@ static class Server
     const string Plain = "application/json; charset=utf-8", SpotifyPage = "https://xpui.app.spotify.com";
     static readonly Dictionary<string, string> Types = new Dictionary<string, string> {
         { ".html", "text/html; charset=utf-8" }, { ".css", "text/css; charset=utf-8" }, { ".js", "text/javascript; charset=utf-8" },
-        { ".json", Plain }, { ".jpg", "image/jpeg" }, { ".png", "image/png" }, { ".bin", "application/octet-stream" }, { ".ttf", "font/ttf" } };
+        { ".json", Plain }, { ".jpg", "image/jpeg" }, { ".avif", "image/avif" }, { ".png", "image/png" }, { ".bin", "application/octet-stream" }, { ".ttf", "font/ttf" } };
 
     // Pages and scripts are read again every time. The rendered plaster is large and rarely
     // changes, so the browser may keep it and only asks whether it is still the same.
     static readonly HashSet<string> pages = new HashSet<string>(("index.html style.css colours.js scene.js studio.js fullscreen-artwork.html fullscreen-artwork.css fullscreen-artwork.js "+
-        "gallery.html gallery.css gallery.js gallery-lyrics.js chalk.js beat.js lights.js mainstage.js fullscreen-input.html fullscreen-input.css fullscreen-input.js").Split(' '));
+        "gallery.html gallery.css gallery.js gallery-lyrics.js chalk.js beat.js lights.js mainstage.js square-plan.js square-life.js square-words.js square.js fullscreen-input.html fullscreen-input.css fullscreen-input.js").Split(' '));
     static readonly HashSet<string> pieces = Pieces();
     static HashSet<string> Pieces()
     {
@@ -30,7 +30,8 @@ static class Server
         foreach (string size in new[] { "wide", "screen" }) { all.Add("plaster/"+size+"-tint.jpg"); for (int wall = 0; wall < 5; wall++) { all.Add("plaster/"+size+"-"+wall+".jpg"); all.Add("plaster/"+size+"-"+wall+"-small.jpg"); } }
         foreach (string stage in new[] { "dj-2026-", "dj-2018-" }) for (int sheet = 0; sheet < 4; sheet++) { all.Add("plaster/"+stage+sheet+".jpg"); all.Add("plaster/"+stage+sheet+"-small.jpg"); }
         foreach (string size in new[] { "", "-small" }) all.Add("plaster/dj-crowd"+size+".jpg");
-        all.Add("plaster/bar.png");
+        foreach (string view in "a n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 s1 s2 s3 s4 s5 s6 around".Split(' ')) { all.Add("plaster/building-"+view+"-map.png"); for (int sheet = 0; sheet < 4; sheet++) all.Add("plaster/building-"+view+"-"+sheet+".avif"); }
+        all.Add("plaster/building-life.png"); all.Add("plaster/bar.png");
         // The same pieces in white and in dark plaster. The other colours are made from these (Colours.cs).
         foreach (string plaster in new[] { "plaster/", "plaster/dark/" })
         {

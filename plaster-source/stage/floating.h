@@ -43,6 +43,13 @@ inline void settle() {
   }
   tree = Tree{}; printf("settled: %d crumbs taken away, %d pieces moved back (at most %.2f m), %d on stems and rods, %d without anything near, %.1f s\n", crumbs, moved, most, tied, lost, seconds()-t0);
 }
+// Takes the crumbs away: bits of a hand's size that touch nothing, as the nets of the rocks leave them.
+inline void sweep() {
+  double t0 = seconds(); tree = Tree{}; tree.build(); u32 ground; Joined j = touching(.10f, ground); auto loose = looseOnes(j, ground); std::map<u32, bool> drop; size_t o = 0, T = world.tris();
+  for (auto& q : loose) { auto& l = q.second; if (!l.light() && l.leaf != l.n && l.m != LAMP && l.m != DARK && hold[l.o] != 2 && (l.n <= 2 || (l.n < 150 && len(l.hi-l.lo) < .8f))) drop[q.first] = true; }
+  for (size_t i = 0; i < T; i++) { if (drop.count(j.root(world.t[i*3]))) continue; for (int k = 0; k < 3; k++) world.t[o*3+k] = world.t[i*3+k]; world.mat[o] = world.mat[i]; world.obj[o] = world.obj[i]; o++; }
+  world.t.resize(o*3); world.mat.resize(o); world.obj.resize(o); tree = Tree{}; printf("swept: %zu crumbs with %zu triangles, %.1f s\n", drop.size(), T-o, seconds()-t0);
+}
 inline void findFloating(float gap) {
   double t0 = seconds(); u32 ground; Joined j = touching(gap, ground); auto loose = looseOnes(j, ground); int leaves_ = 0, lights = 0, left = 0; size_t all = 0; for (auto& q : loose) { auto& l = q.second; if (l.leaf == l.n) { leaves_++; continue; } if (l.light()) { lights++; continue; } left++; all += l.n; float a = K(l.lo.z), b = K(l.hi.z), k = (a+b)*.5f; printf("  part %3d  X %6.2f..%6.2f  Y %5.2f..%5.2f  z %6.2f..%6.2f  %5d triangles\n", l.o, l.lo.x/k, l.hi.x/k, UP+(l.lo.y-UP)/k, UP+(l.hi.y-UP)/k, l.lo.z, l.hi.z, l.n); }
   printf("floating: %d pieces with %zu of %zu triangles (besides %d leaves and %d lights), gap %.2f m, %.1f s\n", left, all, world.tris(), leaves_, lights, gap, seconds()-t0);

@@ -1,4 +1,4 @@
-// p_lamps.h : the shell lamps along the wave and the four speaker towers.
+// p_lamps.h : the shell lamps along the wave.
 #pragma once
 #include "p_rock.h"
 struct Shell { float x0, x1, top, low; int kind; };      // 0 smooth with half round windows, 1 ribbed with a ring of small ones, 2 small with one large window
@@ -16,10 +16,5 @@ void shellLamp(const Shell& s, float z) {
   int n = a > 2 ? 2 : 1; for (int k = -n; k <= n; k++) { float w = k*(n == 2 ? 27.f : 34.f)*PI/180; V3 p(sinf(w)*a*.78f, -.36f, cosf(w)*a*.62f); { With d((uint8_t)DARK); rod(p+V3(0,.42f,-.12f), p+V3(0,.05f,-.12f), .05f); } movingHead(p, p+V3(sinf(w)*.2f, -.55f, 1), .85f); beams.push_back(put.at(p)); }
 }
 void shellLamps() { int i = 0; for (auto& s : SHELLS) shellLamp(s, -10.7f+.35f*(i++&1)); for (auto& w : { V3(-19.95f,16.8f,1.f), V3(14.1f,17.5f,1.f), V3(-34.4f,15.2f,.72f), V3(-34.8f,11.85f,1.08f) }) { part(); With q(layer(-11.75f)); pinwheel(V3(w.x, w.y, 0), w.z, 10, w.x < 0 ? 1 : -1); } }
-void speakerTower(float X, int side, float top, float width) {      // an array in front, a lattice mast beside it, a smaller array behind and a row of lamps
-  part(); const float z = .5f; V3 p = spotAt(X, 0, z), t = spotAt(X, top, z); With m((uint8_t)DARK); float mast = p.x+side*(width*.5f+.55f);
-  speakers(p.x, t.y, z, 20, width, .56f, .22f); truss(V3(mast, FLOOR, -.7f), V3(mast, t.y+2.0f, -.7f), .95f); truss(V3(p.x-side*.9f, t.y+1.45f, -.2f), V3(mast+side*1.3f, t.y+1.45f, -.2f), .42f); for (float x : { -.45f, .45f }) rod(V3(p.x+x, t.y, -.05f), V3(p.x+x, t.y+1.4f, -.2f), .035f);
-  speakers(mast+side*.75f, t.y-.6f, -1.3f, 13, .85f, .50f, .10f); for (int i = 0; i < 5; i++) { V3 h(mast+side*1.15f, t.y+1.0f-i*1.28f, .05f); rod(V3(mast, h.y+.1f, -.5f), h+V3(0,.1f,-.2f), .04f); { With b((uint8_t)DARK); box(h+V3(-.42f,.22f,-.4f), h+V3(.42f,.32f,.35f)); } movingHead(h, h+V3(side*.04f, -.12f, 1), 1.25f); beams.push_back(h); }
-  for (int i = 0; i < 3; i++) { V3 h(p.x-side*.7f+side*i*.8f, t.y+1.85f, -.1f); movingHead(h, h+V3(0, -.05f, 1), 1.0f); beams.push_back(h); }
-}
-void speakerTowers() { speakerTower(-28.75f, 1, 15.3f, 1.35f); speakerTower(-10.05f, 1, 15.4f, 1.45f); speakerTower(10.0f, 1, 15.0f, 1.45f); speakerTower(28.75f, -1, 15.1f, 1.35f); }
+// Four towers of loudspeakers stood here, right before the screens. Their numbers stay free: with other ones every stone and crack after them would come out differently.
+void noTowers() { next_ += 4; }

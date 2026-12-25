@@ -63,13 +63,14 @@ unsigned StagePlaster() {
     return stageChoice.plaster;
 }
 // ---- The theme ----
-// What the player's room is: the walls with the shards, or a DJ set on one of the stages. The lists are those of
+// What the player's room is: the walls with the shards, a DJ set on one of the stages, or the square between the buildings. The lists are those of
 // colours.js, and the choice is kept beside the colour. Only the player's page has rooms, so nothing else in the app
 // has to turn. The stage is remembered while the shards are chosen.
 struct ThemeName { const wchar_t *id, *name, *sign; };
 constexpr ThemeName Themes[] = {
     {L"shards", L"Shards", L"M 4,17 L 9,5 13,2 15,7 10,18 Z M 16,18 L 20,9 25,6 23,13 19,18 Z"},
-    {L"dj", L"DJ Set", L"F0 M 1,4 H 27 V 17 H 1 Z M 3,10.5 A 4,4 0 0 0 11,10.5 A 4,4 0 0 0 3,10.5 Z M 17,10.5 A 4,4 0 0 0 25,10.5 A 4,4 0 0 0 17,10.5 Z M 13,6 V 15 H 15 V 6 Z M 6,10.5 A 1,1 0 0 1 8,10.5 A 1,1 0 0 1 6,10.5 Z M 20,10.5 A 1,1 0 0 1 22,10.5 A 1,1 0 0 1 20,10.5 Z"}};
+    {L"dj", L"DJ Set", L"F0 M 1,4 H 27 V 17 H 1 Z M 3,10.5 A 4,4 0 0 0 11,10.5 A 4,4 0 0 0 3,10.5 Z M 17,10.5 A 4,4 0 0 0 25,10.5 A 4,4 0 0 0 17,10.5 Z M 13,6 V 15 H 15 V 6 Z M 6,10.5 A 1,1 0 0 1 8,10.5 A 1,1 0 0 1 6,10.5 Z M 20,10.5 A 1,1 0 0 1 22,10.5 A 1,1 0 0 1 20,10.5 Z"},
+    {L"building", L"Building", L"F0 M 11,18 V 4.5 L 13.4,3.2 V 1 H 14.6 V 3.2 L 17,4.5 V 18 Z M 12.4,6 V 9.6 H 15.6 V 6 Z M 12.4,11 V 14.6 H 15.6 V 11 Z M 2,18 V 8 H 9.6 V 18 Z M 3.4,9.6 V 13.2 H 8.2 V 9.6 Z M 18.4,18 V 6 H 26 V 18 Z M 19.8,7.6 V 12.4 H 24.6 V 7.6 Z"}};
 constexpr ThemeName Stages[] = {
     {L"dj-2026", L"2026", L"M 2,18 V 10 H 7 V 5 H 11 A 3,3 0 0 1 17,5 H 21 V 10 H 26 V 18 Z M 11,18 V 11 A 3,3 0 0 1 17,11 V 18 Z M 4,18 V 14.5 A 1.75,1.75 0 0 1 7.5,14.5 V 18 Z M 20.5,18 V 14.5 A 1.75,1.75 0 0 1 24,14.5 V 18 Z"},
     {L"dj-2018", L"2018", L"F0 M 14,18 L 11,18 11,16 2,9 A 4,4 0 0 1 6,4.5 A 4.6,4.6 0 0 1 14,2 A 4.6,4.6 0 0 1 22,4.5 A 4,4 0 0 1 26,9 L 17,16 17,18 Z M 13.4,15 L 13.4,5 14.6,5 14.6,15 Z M 11.6,14.6 L 7.4,7.2 8.5,6.6 12.7,14.2 Z M 16.4,14.6 L 20.6,7.2 19.5,6.6 15.3,14.2 Z"}};
@@ -94,7 +95,7 @@ struct KeptChoice {
 };
 thread_local KeptChoice keptTheme{L"PlayerTheme", ARRAYSIZE(Themes)}, keptStage{L"PlayerStage", ARRAYSIZE(Stages)};
 bool DjSet() { return keptTheme.Get() == 1; }
-const wchar_t* StageRoom() { return DjSet() ? Stages[keptStage.Get()].id : Themes[0].id; }
+const wchar_t* StageRoom() { return DjSet() ? Stages[keptStage.Get()].id : Themes[keptTheme.Get()].id; }
 void TellStageTheme() { PostToStage((std::wstring(L"stage-theme:") + StageRoom()).c_str()); }
 void ChooseRoom(KeptChoice& choice, unsigned index) {
     if (choice.Set(index)) TellStageTheme();

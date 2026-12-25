@@ -42,7 +42,7 @@ const ideographs = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uac00-\ud7af]/;
 const page = document.createElement('canvas').getContext('2d', { willReadFrequently:true });
 // The typeface: its name, how heavy, and the room between words and letters.
 let face, EM, SPACE, TRACK;
-const fontOf = size => `${face.weight} ${size}px ${face.family},${REST.join()},"Segoe UI",sans-serif`;
+const fontOf = (size, narrow=false) => narrow ? `400 ${size}px "Studio Slab",${REST.join()},"Segoe UI",sans-serif` : `${face.weight} ${size}px ${face.family},${REST.join()},"Segoe UI",sans-serif`;
 function setFace(wanted=FIRST) {
   const { family, weight=400, space=.28, track=0 } = typeof wanted === 'string' ? FACES[wanted] || FACES[FIRST] : wanted;
   face = { family, weight, name:typeof wanted === 'string' ? wanted : '' }; SPACE = space; TRACK = track;
@@ -604,7 +604,7 @@ function chooseMotions(card) {
 // ---- Timing -------------------------------------------------------------------
 // Apple's sheet gives a start and end for every line, and for many songs for every
 // word. Where words are missing, they are spread over the line by their length.
-let cards = [], sheetKey = '', visible = true, ghosts = [], onsets = [];      // onsets: when each word begins, for songs that tell
+let cards = [], sheetKey = '', visible = true, ghosts = [], onsets = [], spoken = null;      // onsets: when each word begins, for songs that tell
 const syllables = text => Math.max(1, (text.match(/[aeiouy\u00c0-\u024f]+/gi) || []).length || Math.ceil(text.length/2));
 const SHORTEST = 400;                          // milliseconds from one page to the next
 function setSheet(sheet, key='') {
@@ -660,6 +660,7 @@ function setSheet(sheet, key='') {
     card.leave = following ? Math.max(120, Math.min(LEAVE, following.begin-LEAD-card.outAt+60)) : LEAVE;
   });
   cards.forEach((card, i) => { card.inAt = Math.max(card.begin-LEAD, i ? cards[i-1].outAt+cards[i-1].leave : -Infinity); });
+  spoken = null;
   buildEdit();
 }
 
@@ -1227,6 +1228,8 @@ function setMode(dark, drawnOnPaper, words, sheet) {
 }
 function update(now) {
   const moment = songTime(now);
+  // In the square the screens say the words (square-words.js); nothing is built here.
+  if (stage.ground?.silent) { shown = []; ghosts = []; lastMoment = moment; cut = guard.last = ROOM; guard.at = now; return 0; }
   if (Math.abs(moment-lastMoment) > 700 && lastMoment > 0 && cards.length && !ghosts.length) {
     const before = current(lastMoment);
     if (before?.items && before !== current(moment) && lastMoment < before.outAt && visible) ghosts.push({ card:before, moment:lastMoment, start:now, length:LEAVE });
@@ -1334,6 +1337,7 @@ const LINES = {
   cloth:  [[0, 0, 0, 1], [0, 0, 1, 0], [.8, .12], 1],
 };
 const STICKS = { dark:{ pure:.50, least:.56, most:.72, top:.90 }, light:{ pure:.66, least:.24, most:.40, top:.66 } };
+const SCREEN = { dark:{ pure:.66, least:.62, most:.82, top:.96 }, light:{ pure:.58, least:.72, most:.90, top:1 } };      // on a screen, which is a lamp itself
 // While a word is sung it is drawn as it always was. Then line after line goes until only the outline is left, which
 // trembles a little, because it is drawn again six times a second.
 function chalkOf(item, picture, until) {
@@ -1460,6 +1464,14 @@ return {
   cut:() => cut,
   songTime:(now=performance.now()) => songTime(now),
   onsets:() => onsets,
+  // For the screens of the square: every word with its time in seconds and the line it stands in, or null where there are none; the
+  // typefaces; and colours for the letters, out of those of the cover: light ones, but never white.
+  words() {
+    if (!visible || !cards.length) return null;
+    return spoken ??= { key:sheetKey+'/'+cards.length+'/'+cards[0].begin, words:cards.flatMap((card, line) => card.words.map(word => ({ text:word.text, begin:word.begin/1000, end:word.end/1000, line, space:word.space }))) };
+  },
+  font:fontOf,
+  inks(colours) { const of = how => chalk.sticks(colours, how), day = night < 1 ? of(SCREEN.light) : null, dark = night > 0 ? of(SCREEN.dark) : null; return (dark && day ? dark.map((set, i) => set.map((stick, k) => stick.map((c, v) => day[i][k][v]+(c-day[i][k][v])*night))) : dark || day).map(([ink]) => ink); },
   setPlaying(playing, now=performance.now()) { if (clock.offset !== null && playing !== clock.playing) setPlaying(playing, now); },
   resize() { walls = null; },
   setFlash(on) { flashes = on; },

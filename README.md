@@ -12,7 +12,13 @@ Everything comes in eight colours of plaster: **Bright**, **Dark**, **Crimson**,
 
 ![The room of the player in dark grey plaster](docs/player-dark.jpg)
 
-The full-screen player has two themes. **Shards** is the plaster room with the record. **DJ Set** is an open-air festival stage, cast in the plaster you chose: the cover plays on its screens, its lamps and beams take the colours of the cover, and a crowd in front of it jumps for as long as the song plays. The lights follow the music itself: slow in the quiet parts, closer and faster in a build-up, and all open on the drop, with lasers, smoke and confetti. The words stand left and right of the stage as lines of chalk in the colours of the cover, and the lowest row drips. There are two stages, **2026** and **2018**.
+The full-screen player has three themes. **Shards** is the plaster room with the record. **DJ Set** is an open-air festival stage, cast in the plaster you chose: the cover plays on its screens, its lamps and beams take the colours of the cover, and a crowd in front of it jumps for as long as the song plays. The lights follow the music itself: slow in the quiet parts, closer and faster in a build-up, and all open on the drop, with lasers, smoke and confetti. The words stand left and right of the stage as lines of chalk in the colours of the cover, and the lowest row drips. There are two stages, **2026** and **2018**.
+
+**Building** is New York's Times Square in its real size, by day or by night: the cover on the tower in the middle and on every printed board, and the words of the song on the screens around it, one word on each. They come from left to right, each as it is sung, and stay until the next line. Cars and people keep to their lights and crossings, and clouds with real depth drift over the houses. In the breaks the player walks through the square, so that every board comes into view. The colour of the menu sets the time of the day: Bright is a clear day, Sandstone the last sun, Lapis the blue hour, Dark a wet night. No real advertisement or logo is shown. The outlines of the houses come from [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors.
+
+![Times Square by night: the cover on the tower, one word of the song on each screen](docs/player-building.jpg)
+
+![The same square on a clear day](docs/player-building-day.jpg)
 
 In Shards the picture cuts to a drawing of the room on the beat of the lyrics: dark ink on paper in the light colours, chalk on black in the dark ones.
 
@@ -26,7 +32,7 @@ In Shards the picture cuts to a drawing of the room on the beat of the lyrics: d
 
 ![The setup with both apps chosen](docs/setup.jpg)
 
-It installs only for you, asks for no admin rights, and takes about 46 MB. To change your choice or to remove everything, open **Plaster** in the Start menu.
+It installs only for you, asks for no admin rights, and takes about 71 MB. To change your choice or to remove everything, open **Plaster** in the Start menu.
 
 **From version 1.1.0 on it [updates by itself](#updates).** Version 1.0.0 can't do that yet: download the new setup once and open it. Your choices stay.
 
@@ -41,8 +47,8 @@ It installs only for you, asks for no admin rights, and takes about 46 MB. To ch
 ## Before you install
 
 - **Spotify's rules don't allow changing its app**, and they name the suspension of an account as a possible result ([user guidelines](https://www.spotify.com/us/legal/user-guidelines/)). Plaster only changes how the app looks and uses only what your account allows. Whether you use it is your decision.
-- **Flashing pictures.** With Shards the player cuts between light and dark, and with DJ Set the lights move and pulse with the music. Both are made never to flash more than three times in any one second (the limit of WCAG 2.3.1). If you are sensitive to flashing light, turn off *Animation effects* in the settings of Windows. Then there are no cuts at all, and the lights stand still.
-- **With DJ Set the helper listens to the music.** While a stage is on the screen and a song plays, it measures how loud 24 parts of the sound are, from low to high, so that the lights can follow. It hears only Apple Music or Spotify, never the microphone or another program. The numbers stay on your PC, and nothing is recorded.
+- **Flashing pictures.** With Shards the player cuts between light and dark, and with DJ Set and Building the lights move and pulse with the music. All three are made never to flash more than three times in any one second (the limit of WCAG 2.3.1). If you are sensitive to flashing light, turn off *Animation effects* in the settings of Windows. Then there are no cuts at all, and the lights stand still.
+- **With DJ Set and Building the helper listens to the music.** While a stage or the square is on the screen and a song plays, it measures how loud 24 parts of the sound are, from low to high, so that the lights can follow. It hears only Apple Music or Spotify, never the microphone or another program. The numbers stay on your PC, and nothing is recorded.
 - **While Spotify runs with the theme**, a connection for developers is open inside your PC. Other programs on the same PC could use it as well. Without the theme it is closed.
 - Plaster sends nothing about you or your music anywhere. When it looks for a new version, GitHub sees the internet address of your PC, as every website does. It never changes the program files of either app, your music, your playlists or your account.
 
@@ -68,7 +74,7 @@ Once a day the helper asks GitHub whether there is a newer version. If there is 
 
 ## How it works
 
-`Studio Helper.exe` stays in the background with about 40 MB of memory. It hands out the pages of the player on this PC only, reads song, cover and position from Windows, tells the stages how loud the music is, and gives the look to both apps when they open.
+`Studio Helper.exe` stays in the background with about 40 MB of memory. It hands out the pages of the player on this PC only, reads song, cover and position from Windows, tells the stages and the square how loud the music is, and gives the look to both apps when they open.
 
 - **Apple Music** gets it through the interface that Microsoft made for visual designers. `native/` holds that part. It finds the parts of the window by name and dresses or hides them.
 - **Spotify** is started with the connection that its browser engine has for developers. The helper hands the files in `spotify/` over through it.
@@ -85,10 +91,12 @@ Both show the same full-screen player, a web page with WebGL 2.
 | `mainstage.js` | The stages of the theme DJ Set: screens, lamps, beams, smoke and the crowd |
 | `beat.js`, `lights.js` | Their light show: the beat, the quiet parts and the drops in what `helper/Sound.cs` hears, and what the lamps make of them |
 | `chalk.js` | The words before a stage, drawn in the colours of the cover |
+| `square.js` | The square of the theme Building: screens, glass, wet street, light rays, the times of the day and the views in the breaks |
+| `square-words.js`, `square-life.js`, `square-plan.js` | The words on the screens, the cars and people, and where every board is |
 | `scene.js`, `fullscreen-artwork.*` | The record, and the colours taken from the cover |
 | `spotify/` | Spotify: pages, menus, bar, player and mini player |
 | `native/` | Apple Music: the same in C++ |
-| `plaster/`, `plaster-source/` | The rendered walls, stages and people, and the two small path tracers that made them |
+| `plaster/`, `plaster-source/` | The rendered walls, stages, houses and people, and the small path tracers that made them |
 | `index.html`, `studio.*`, `style.css` | An older preview for the browser, with its own look |
 
 ## Build it yourself

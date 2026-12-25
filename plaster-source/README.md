@@ -34,6 +34,16 @@ They have a path tracer of their own in `stage`, in C++, because each is made of
 
 The pictures hold only grey light, one layer for each group of lamps. The player gives every layer its colour, so one set of pictures serves all plasters and all covers.
 
+## The square
+
+The theme Building is path traced too, with every house, sign and lamp in metres. Run these in `stage`, after `mkdir out`; the outlines in `city/` come from [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/)) and stay under that licence.
+
+| Pieces in `../plaster` | First | Then |
+| --- | --- | --- |
+| `building-around-*`, `building-life.png` (what glass and wet asphalt mirror; cars and people) | `bash build.sh square`, `bash build.sh cars`, `bash build.sh folk`, then `./square.exe 64 48 9 light free around:256`, `python ways.py`, `./cars.exe`, `./folk.exe` | `python packlife.py ../../plaster`, `python packcity.py around ../../plaster` |
+| `building-<view>-*` (the places are in `shots.json`) | `bash final.sh n1 s1 n5 n3 s2 n4 n6 s4 n2 s5 n7 s3 n8 s6 n9 n10` | `python plancity.py ../../square-plan.js a n1 s1 n5 n3 s2 n4 n6 s4 n2 s5 n7 s3 n8 s6 n9 n10`, then `python tick.py` |
+| `building-a-*` (the view while somebody sings) | `./square.exe 3360 2030 64 a:1.34:5:-70:0:0:-1.22:1.18:1.15 under-a:1.34:5:-70:0:0:-1.22:1.18:0.40:1680:294:32` | `python packcity.py a ../../plaster` |
+
 ## Where to change what
 
 - **Breaks and crystals on the pages:** the numbers in `make.mjs`.
@@ -46,7 +56,9 @@ The pictures hold only grey light, one layer for each group of lamps. The player
 - **Cast words and the concrete of the bar:** `decals.js`.
 - **The dark plaster:** the first lines of `dark.py`. The pages around the pieces have theirs in `../spotify/theme.css` and `../native/Browsing.h`.
 - **The stages:** `s_*.h` (2026) and `p_*.h` (2018) build them, `stage.cpp` and `stage18.cpp` hang the lamps. Where the screens are and where the moving lamps hang stands in `PLANS` in `../mainstage.js`; the render writes the lamps' places to `out/beams.txt`. After a change, `FLOATS=.12 ./stage.exe 64 32 1 x` names every piece that is not joined with the ground, and `LAMPS=1 ./stage.exe 64 32 1 x` every lamp that shines straight into a stone.
+- **The square of the theme Building:** `c_*.h` build it, house by house: `c_tower.h` the tower in the middle, `c_left.h` and `c_right.h` its two sides, `c_north.h` everything beyond 47th Street, `c_street.h` what stands in the street, `c_back.h` the houses behind. `surfaces.h` holds the stone, brick, metal and glass, `city.h` the light and what is behind the windows. `autos.h` and `folk.cpp` are the cars and the people, `routes.py` says where they go. Which board shows what is the letter in its `board(...)` line: `c` the cover, `m` the cover on the tower, `w` words, `r` words that run. `tick.py` counts in the finished pictures whether every board can be seen.
 - **The crowd:** poses and clothes in `crowd.cpp`, how many there are and how they jump in `../mainstage.js`.
+- **The fireworks behind the stages:** `../mainstage.js` flies them; `stage/skyline.py` measures from the finished pictures where the open sky begins, so that every spark stays behind the stage and inside the picture.
 - **The lights of the stages:** `../helper/Sound.cs` says how loud 24 parts of the sound are, `../beat.js` finds the beat, the quiet parts and the drops in that, and `../lights.js` runs the show: `LOOKS` are the moves of the lamps, `SCENES` says which of them belong to which part of a song, and `COLOURS` how the colours of the cover are dealt out.
 - **The words before a stage:** `../chalk.js` draws them and what drips from them. Which lines belong to which way of drawing stands in `LINES` in `../gallery-lyrics.js`, how calm and how bright the chalks are in `STICKS` there.
 - **Every other colour:** `../colours.js`, and the same line in `../native/Colours.h`. One line is a whole plaster: its `tones` say which colour each grey of the white or the dark one becomes. The helper makes the pictures from that (`../helper/Colours.cs`), so nothing has to be rendered again.

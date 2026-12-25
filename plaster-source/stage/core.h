@@ -20,6 +20,9 @@
 #include <chrono>
 using std::vector; using std::max; using std::min;
 typedef uint32_t u32;
+#ifndef PART_T      // how a part is numbered: a city has more of them than a stage
+#define PART_T uint16_t
+#endif
 const float PI = 3.14159265f, INF = 1e30f;
 struct V3 { float x, y, z; V3() : x(0), y(0), z(0) {} V3(float a, float b, float c) : x(a), y(b), z(c) {} explicit V3(float a) : x(a), y(a), z(a) {} float operator[](int i) const { return (&x)[i]; } float& operator[](int i) { return (&x)[i]; } };
 inline V3 operator+(V3 a, V3 b) { return V3(a.x+b.x, a.y+b.y, a.z+b.z); } inline V3 operator-(V3 a, V3 b) { return V3(a.x-b.x, a.y-b.y, a.z-b.z); } inline V3 operator-(V3 a) { return V3(-a.x, -a.y, -a.z); }
@@ -63,7 +66,7 @@ template<class F> void parallel(int count, int grain, F f) {
 inline double seconds() { static auto t0 = std::chrono::steady_clock::now(); return std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count(); }
 
 // ---- the triangles
-struct World { vector<V3> p; vector<int16_t> n; vector<u32> t; vector<uint8_t> mat; vector<uint16_t> obj; size_t tris() const { return mat.size(); } } world;      // n: two numbers for each point, the soft normal; 32767,32767 = flat
+struct World { vector<V3> p; vector<int16_t> n; vector<u32> t; vector<uint8_t> mat; vector<PART_T> obj; size_t tris() const { return mat.size(); } } world;      // n: two numbers for each point, the soft normal; 32767,32767 = flat
 inline void packNormal(V3 n, int16_t* o) { float s = fabsf(n.x)+fabsf(n.y)+fabsf(n.z); float x = n.x/s, y = n.y/s; if (n.z < 0) { float a = (1-fabsf(y))*(x >= 0 ? 1 : -1), b = (1-fabsf(x))*(y >= 0 ? 1 : -1); x = a; y = b; } o[0] = (int16_t)(clampf(x,-1,1)*32000); o[1] = (int16_t)(clampf(y,-1,1)*32000); }
 inline V3 openNormal(const int16_t* o) { float x = o[0]/32000.f, y = o[1]/32000.f, z = 1-fabsf(x)-fabsf(y); if (z < 0) { float a = (1-fabsf(y))*(x >= 0 ? 1 : -1), b = (1-fabsf(x))*(y >= 0 ? 1 : -1); x = a; y = b; } return unit(V3(x, y, z)); }
 

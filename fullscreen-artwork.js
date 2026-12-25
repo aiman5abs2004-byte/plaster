@@ -225,13 +225,13 @@ if (!mini) {
   host?.postMessage(`studio-format:${selected}`);
   publishCustomization();
 }
-function updateTrack(id, title, artwork) {
+function updateTrack(id, title, artwork, artist='') {
   if (!id || !title) return;
   if (track?.id === id && track.title === title && track.artwork === artwork) return;
   if (displayedTrack && track?.id !== id && (!mini || miniActive)) {
     if (renderer?.beginHandoff(id)) host?.postMessage('studio-track-transition');
   }
-  track = { id, title, artwork };
+  track = { id, title, artwork, artist };
   const revision = ++artworkRevision;
   function ready(image) {
     if (revision !== artworkRevision) return;
@@ -242,6 +242,7 @@ function updateTrack(id, title, artwork) {
       if (revision !== artworkRevision) return;
       displayedTrack = id;
       trackCommitted = true;
+      window.gallery?.setTitle?.(title, track.artist);
       if (palette) {
         publishPalette(palette, image);
         appliedImage = image;
@@ -321,7 +322,7 @@ async function pollLocalSession() {
       const bare = !state.duration && !state.artist && !state.album;
       bareSince = bare && !window.gallery?.empty ? bareSince || performance.now() : 0;
       const nothing = bare && (mini ? displayedTrack : performance.now()-bareSince < 3000);
-      if (!state.artworkPending && !window.gallery?.empty && !nothing) updateTrack(state.key ?? '', state.title ?? '', artwork);
+      if (!state.artworkPending && !window.gallery?.empty && !nothing) updateTrack(state.key ?? '', state.title ?? '', artwork, (state.artist ?? '').split(' — ')[0]);
       renderer?.setPlaying(state.playing === true);
       window.dispatchEvent(new CustomEvent('studio-playing', { detail:state.playing === true }));
       renderer?.setPlaybackTimeline(state.position, state.duration);
